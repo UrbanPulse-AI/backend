@@ -56,4 +56,14 @@ public class ComplaintService {
         return repository.findById(id)
                 .orElseThrow(() -> new ComplaintNotFoundException(id));
     }
+
+    /** Admin status transition (e.g. RECEIVED -> ASSIGNED). No transition graph enforced yet. */
+    public Complaint updateStatus(Long id, Status newStatus) {
+        if (newStatus == null) {
+            throw new IllegalArgumentException("status is required");
+        }
+        Complaint complaint = findById(id);
+        complaint.setStatus(newStatus);
+        return repository.save(complaint);
+    }
 }

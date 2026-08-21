@@ -48,6 +48,13 @@
             <artifactId>h2</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- JDK's HttpURLConnection can't send PATCH; TestRestTemplate needs this on the
+             classpath to route PATCH requests through Apache HttpClient instead. -->
+        <dependency>
+            <groupId>org.apache.httpcomponents.client5</groupId>
+            <artifactId>httpclient5</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

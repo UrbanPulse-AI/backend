@@ -102,4 +102,39 @@ class ComplaintControllerIntegrationTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
+
+    @Test
+    void patchStatusUpdatesTheComplaint() {
+        ComplaintRequest request = new ComplaintRequest();
+        request.setDescription("Drain blocked near school gate");
+        request.setCategory(Category.DRAINAGE);
+        request.setLatitude(30.3600);
+        request.setLongitude(76.3700);
+        Complaint created = rest.postForEntity("/api/complaints", request, Complaint.class).getBody();
+
+        StatusUpdateRequest statusUpdate = new StatusUpdateRequest();
+        statusUpdate.setStatus(Status.ASSIGNED);
+
+        Complaint updated = rest.patchForObject(
+                "/api/complaints/" + created.getId() + "/status", statusUpdate, Complaint.class);
+
+        assertThat(updated).isNotNull();
+        assertThat(updated.getStatus()).isEqualTo(Status.ASSIGNED);
+    }
+
+    @Test
+    void patchStatusReturns404WhenMissing() {
+        StatusUpdateRequest statusUpdate = new StatusUpdateRequest();
+        statusUpdate.setStatus(Status.ASSIGNED);
+
+        // patchForObject discards status codes on error, so exchange() is used here
+        // via a PATCH-capable request factory already registered on `rest`.
+        ResponseEntity<String> response = rest.exchange(
+                "/api/complaints/999999/status",
+                HttpMethod.PATCH,
+                new org.springframework.http.HttpEntity<>(statusUpdate),
+                String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
 }

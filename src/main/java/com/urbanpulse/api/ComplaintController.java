@@ -5,6 +5,7 @@ import com.urbanpulse.service.ComplaintService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -43,5 +44,11 @@ public class ComplaintController {
     @GetMapping("/{id}")
     public Complaint findById(@PathVariable Long id) {
         return service.findById(id);
+    }
+
+    /** Admin status transition. 404 if the id doesn't exist, 400 if status is missing/invalid. */
+    @PatchMapping("/{id}/status")
+    public Complaint updateStatus(@PathVariable Long id, @RequestBody StatusUpdateRequest request) {
+        return service.updateStatus(id, request.getStatus());
     }
 }

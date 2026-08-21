@@ -69,8 +69,26 @@ Fetch a single complaint.
 
 ---
 
+## PATCH /api/complaints/{id}/status
+
+Admin status transition. No transition graph is enforced yet (any status can
+follow any status) — that validation is planned once the admin UI needs it.
+
+**Request body**
+
+```json
+{ "status": "ASSIGNED" }
+```
+
+`status` is one of: `RECEIVED`, `ASSIGNED`, `IN_PROGRESS`, `RESOLVED`.
+
+**Response — 200 OK**: updated complaint object.
+**Response — 404 Not Found**: same shape as GET /{id}'s 404.
+**Response — 400 Bad Request**: `status` missing.
+
+---
+
 ## Planned
 
-- `PATCH /api/complaints/{id}/status` — admin status transitions
 - Clustering endpoints (duplicate groups by location)
 - WebSocket channel for live dashboard updates
