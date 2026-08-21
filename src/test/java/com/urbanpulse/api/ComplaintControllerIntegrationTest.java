@@ -1,0 +1,76 @@
+package com.urbanpulse.api;
+
+import com.urbanpulse.model.Category;
+import com.urbanpulse.model.Complaint;
+import com.urbanpulse.model.Status;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.ActiveProfiles;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * End-to-end test of POST + GET /api/complaints against a live context
+ * backed by in-memory H2 (test profile). No Postgres required.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ActiveProfiles("test")
+class ComplaintControllerIntegrationTest {
+
+    @Autowired
+    private TestRestTemplate rest;
+
+    @Test
+    void postCreatesComplaintWithServerSetFields() {
+        ComplaintRequest request = new ComplaintRequest();
+        request.setDescription("Large pothole near the market crossing");
+        request.setCategory(Category.POTHOLE);
+        request.setLatitude(30.3540);
+        request.setLongitude(76.3660);
+
+        ResponseEntity<Complaint> response =
+                rest.postForEntity("/api/complaints", request, Complaint.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        Complaint saved = response.getBody();
+        assertThat(saved).isNotNull();
+        assertThat(saved.getId()).isNotNull();
+        assertThat(saved.getDescription()).isEqualTo("Large pothole near the market crossing");
+        assertThat(saved.getCategory()).isEqualTo(Category.POTHOLE);
+        // Server-set fields:
+        assertThat(saved.getStatus()).isEqualTo(Status.RECEIVED);
+        assertThat(saved.getCreatedAt()).isNotNull();
+        assertThat(saved.getDepartment()).isEqualTo("Public Works Department");
+    }
+
+    @Test
+    void getReturnsSavedComplaints() {
+        ComplaintRequest request = new ComplaintRequest();
+        request.setDescription("Overflowing garbage bin on 3rd street");
+        request.setCategory(Category.GARBAGE);
+        request.setLatitude(30.3400);
+        request.setLongitude(76.3800);
+        rest.postForEntity("/api/complaints", request, Complaint.class);
+
+        ResponseEntity<List<Complaint>> response = rest.exchange(
+                "/api/complaints",
+                HttpMethod.GET,
+                null,
+                new ParameterizedTypeReference<List<Complaint>>() {
+                });
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody())
+                .anyMatch(c -> "Overflowing garbage bin on 3rd street".equals(c.getDescription())
+                        && "Sanitation Department".equals(c.getDepartment()));
+    }
+}
