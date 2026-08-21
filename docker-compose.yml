@@ -1,0 +1,26 @@
+# Local Postgres + PostGIS for UrbanPulse AI.
+# Usage:
+#   1. cp .env.example .env   (adjust values if you like)
+#   2. docker-compose up -d
+# The app reads the same DB_* variables (see application.properties).
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: urbanpulse-db
+    environment:
+      POSTGRES_DB: ${DB_NAME:-urbanpulse}
+      POSTGRES_USER: ${DB_USERNAME:-urbanpulse}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-urbanpulse}
+    ports:
+      - "5432:5432"
+    volumes:
+      - urbanpulse_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-urbanpulse} -d ${DB_NAME:-urbanpulse}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  urbanpulse_pgdata:
