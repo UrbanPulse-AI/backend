@@ -88,7 +88,40 @@ follow any status) — that validation is planned once the admin UI needs it.
 
 ---
 
+## GET /api/complaints/clusters
+
+Groups of likely-duplicate complaints: same category, mutually within
+`radiusMeters` of each other (single-linkage clustering). Only groups of 2+
+are returned — a complaint with no nearby duplicates doesn't appear.
+
+**Query params**
+
+| Param         | Default | Notes                              |
+|---------------|---------|-------------------------------------|
+| `radiusMeters`| `150`   | Distance threshold for grouping     |
+
+**Response — 200 OK**
+
+```json
+[
+  {
+    "category": "POTHOLE",
+    "centerLatitude": 30.35015,
+    "centerLongitude": 76.36007,
+    "complaintIds": [1, 2, 3],
+    "count": 3
+  }
+]
+```
+
+Implementation note: clustering currently runs in application code (haversine
+distance + union-find) rather than a PostGIS query, since the skeleton has no
+live Postgres/PostGIS instance yet to build and test that against. Same
+grouping semantics either way — this is the place to swap in
+`ST_ClusterDBSCAN` once there's a real database to run it on.
+
+---
+
 ## Planned
 
-- Clustering endpoints (duplicate groups by location)
 - WebSocket channel for live dashboard updates

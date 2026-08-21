@@ -1,6 +1,7 @@
 package com.urbanpulse.api;
 
 import com.urbanpulse.model.Complaint;
+import com.urbanpulse.service.ClusteringService;
 import com.urbanpulse.service.ComplaintService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -22,9 +24,11 @@ import java.util.List;
 public class ComplaintController {
 
     private final ComplaintService service;
+    private final ClusteringService clusteringService;
 
-    public ComplaintController(ComplaintService service) {
+    public ComplaintController(ComplaintService service, ClusteringService clusteringService) {
         this.service = service;
+        this.clusteringService = clusteringService;
     }
 
     /** Create a complaint. Server sets id, status, department, createdAt. */
@@ -50,5 +54,15 @@ public class ComplaintController {
     @PatchMapping("/{id}/status")
     public Complaint updateStatus(@PathVariable Long id, @RequestBody StatusUpdateRequest request) {
         return service.updateStatus(id, request.getStatus());
+    }
+
+    /**
+     * Groups of likely-duplicate complaints (same category, mutually within
+     * radiusMeters of each other). Only groups of 2+ are returned.
+     */
+    @GetMapping("/clusters")
+    public List<ComplaintCluster> findDuplicateClusters(
+            @RequestParam(defaultValue = "150") double radiusMeters) {
+        return clusteringService.findDuplicateClusters(radiusMeters);
     }
 }

@@ -137,4 +137,42 @@ class ComplaintControllerIntegrationTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
+
+    @Test
+    void clustersGroupNearbySameCategoryComplaintsOnly() {
+        // Three potholes within ~50m of each other on the same street:
+        createComplaint("Pothole outside gate 1", Category.POTHOLE, 30.35000, 76.36000);
+        createComplaint("Pothole outside gate 1, other side", Category.POTHOLE, 30.35030, 76.36000);
+        createComplaint("Same pothole, reported again", Category.POTHOLE, 30.35015, 76.36020);
+        // A pothole ~1.1km away — different incident, should not join the cluster:
+        createComplaint("Unrelated pothole across town", Category.POTHOLE, 30.36000, 76.36000);
+        // Garbage at the exact same spot as the cluster — different category, should not merge:
+        createComplaint("Garbage pile outside gate 1", Category.GARBAGE, 30.35000, 76.36000);
+
+        ResponseEntity<List<ComplaintCluster>> response = rest.exchange(
+                "/api/complaints/clusters?radiusMeters=100",
+                HttpMethod.GET,
+                null,
+                new ParameterizedTypeReference<List<ComplaintCluster>>() {
+                });
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        List<ComplaintCluster> clusters = response.getBody();
+        assertThat(clusters).isNotNull();
+        assertThat(clusters)
+                .filteredOn(c -> c.getCategory() == Category.POTHOLE)
+                .hasSize(1)
+                .first()
+                .satisfies(c -> assertThat(c.getCount()).isEqualTo(3));
+        assertThat(clusters).noneMatch(c -> c.getCategory() == Category.GARBAGE);
+    }
+
+    private void createComplaint(String description, Category category, double lat, double lon) {
+        ComplaintRequest request = new ComplaintRequest();
+        request.setDescription(description);
+        request.setCategory(category);
+        request.setLatitude(lat);
+        request.setLongitude(lon);
+        rest.postForEntity("/api/complaints", request, Complaint.class);
+    }
 }

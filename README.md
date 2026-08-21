@@ -17,19 +17,19 @@ carries a resolution deadline and a status trail so delays are visible).
 
 ```
                 +------------------+
-   Citizen ---> |   REST API       |   POST /api/complaints
-                | (Spring Boot)    |   GET  /api/complaints
+   Citizen ---> |   REST API       |   POST/GET/PATCH /api/complaints
+                | (Spring Boot)    |   GET /api/complaints/clusters
                 +--------+---------+
                          |
                          v
-                +------------------+      routes complaint -> department
-                |   Classifier     |      (stub now; ML/NLP intent model later)
-                +--------+---------+
+                +------------------+      routes complaint -> department,
+                |   Classifier     |      assigns SLA deadline
+                +--------+---------+      (stub routing; ML/NLP intent model later)
                          |
                          v
                 +------------------+      collapses duplicate reports by
-                |   Clustering     |      location (PostGIS, planned)
-                +--------+---------+
+                |   Clustering     |      location (haversine + union-find now;
+                +--------+---------+      moving to PostGIS ST_ClusterDBSCAN)
                          |
                          v
                 +------------------+      complaints, status, SLA deadlines
@@ -96,15 +96,23 @@ Honest snapshot of where the skeleton is.
 - Spring Boot project (Maven, Java 17), layered packages (api / model /
   repository / service / classifier)
 - `Complaint` entity + `Category` / `Status` enums
-- `POST /api/complaints` and `GET /api/complaints`, persisted via JPA
-- Category → department routing (stub classifier)
+- `POST /api/complaints`, `GET /api/complaints`, `GET /api/complaints/{id}`,
+  `PATCH /api/complaints/{id}/status` — all persisted via JPA, 404/400
+  handled with JSON error bodies
+- Category → department routing (stub classifier) and category → SLA
+  deadline assignment on creation
+- `GET /api/complaints/clusters` — duplicate-report grouping by location
+  (haversine + union-find in application code; see
+  [docs/api-contract.md](docs/api-contract.md) for why it isn't PostGIS yet)
 - docker-compose Postgres/PostGIS + `.env.example`
 - Integration tests (H2) and GitHub Actions CI
 
 **Planned**
 - ML/NLP intent classifier over free-text descriptions (replacing the stub)
-- Geo-clustering of duplicate reports with PostGIS
-- SLA deadline assignment and breach tracking
+- Move clustering from application code to a PostGIS `ST_ClusterDBSCAN` query
+  once there's a live Postgres/PostGIS instance to develop against
+- SLA breach tracking / alerting (deadlines are assigned, nothing watches them yet)
+- Status transition validation (currently any status can follow any status)
 - WebSocket live updates to the map dashboard
 - Complaint form + admin UI, and the map dashboard frontend
 - API contract docs in `docs/api-contract.md`
