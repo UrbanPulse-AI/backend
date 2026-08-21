@@ -46,4 +46,9 @@ public class ComplaintService {
     public List<Complaint> findAll() {
         return repository.findAll();
     }
+
+    public Complaint findById(Long id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new ComplaintNotFoundException(id));
+    }
 }

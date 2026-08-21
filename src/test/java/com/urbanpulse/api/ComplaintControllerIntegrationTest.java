@@ -73,4 +73,30 @@ class ComplaintControllerIntegrationTest {
                 .anyMatch(c -> "Overflowing garbage bin on 3rd street".equals(c.getDescription())
                         && "Sanitation Department".equals(c.getDepartment()));
     }
+
+    @Test
+    void getByIdReturnsTheComplaint() {
+        ComplaintRequest request = new ComplaintRequest();
+        request.setDescription("Streetlight out on Mall Road");
+        request.setCategory(Category.STREETLIGHT);
+        request.setLatitude(30.3300);
+        request.setLongitude(76.3900);
+        Complaint created = rest.postForEntity("/api/complaints", request, Complaint.class).getBody();
+
+        ResponseEntity<Complaint> response =
+                rest.getForEntity("/api/complaints/" + created.getId(), Complaint.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getId()).isEqualTo(created.getId());
+        assertThat(response.getBody().getDescription()).isEqualTo("Streetlight out on Mall Road");
+    }
+
+    @Test
+    void getByIdReturns404WhenMissing() {
+        ResponseEntity<String> response =
+                rest.getForEntity("/api/complaints/999999", String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
 }

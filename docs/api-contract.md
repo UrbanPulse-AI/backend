@@ -50,9 +50,27 @@ List all complaints.
 
 ---
 
+## GET /api/complaints/{id}
+
+Fetch a single complaint.
+
+**Response — 200 OK**: complaint object (same shape as POST response).
+
+**Response — 404 Not Found**
+
+```json
+{
+  "status": 404,
+  "error": "Not Found",
+  "message": "No complaint found with id 999",
+  "timestamp": "2026-08-21T06:40:00Z"
+}
+```
+
+---
+
 ## Planned
 
-- `GET /api/complaints/{id}` — single complaint
 - `PATCH /api/complaints/{id}/status` — admin status transitions
 - Clustering endpoints (duplicate groups by location)
 - WebSocket channel for live dashboard updates

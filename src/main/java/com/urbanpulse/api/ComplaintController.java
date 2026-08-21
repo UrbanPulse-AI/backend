@@ -5,6 +5,7 @@ import com.urbanpulse.service.ComplaintService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -36,5 +37,11 @@ public class ComplaintController {
     @GetMapping
     public List<Complaint> findAll() {
         return service.findAll();
+    }
+
+    /** Fetch a single complaint. 404 if the id doesn't exist. */
+    @GetMapping("/{id}")
+    public Complaint findById(@PathVariable Long id) {
+        return service.findById(id);
     }
 }
