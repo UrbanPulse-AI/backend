@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,6 +50,8 @@ class ComplaintControllerIntegrationTest {
         assertThat(saved.getStatus()).isEqualTo(Status.RECEIVED);
         assertThat(saved.getCreatedAt()).isNotNull();
         assertThat(saved.getDepartment()).isEqualTo("Public Works Department");
+        // POTHOLE carries a 3-day SLA (see SlaPolicy):
+        assertThat(saved.getSlaDeadline()).isEqualTo(saved.getCreatedAt().plus(Duration.ofDays(3)));
     }
 
     @Test

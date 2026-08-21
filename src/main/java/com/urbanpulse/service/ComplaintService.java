@@ -19,15 +19,18 @@ public class ComplaintService {
 
     private final ComplaintRepository repository;
     private final RoutingClassifier classifier;
+    private final SlaPolicy slaPolicy;
 
-    public ComplaintService(ComplaintRepository repository, RoutingClassifier classifier) {
+    public ComplaintService(ComplaintRepository repository, RoutingClassifier classifier, SlaPolicy slaPolicy) {
         this.repository = repository;
         this.classifier = classifier;
+        this.slaPolicy = slaPolicy;
     }
 
     /**
      * Create and persist a complaint from a client request.
-     * Server sets status (RECEIVED), createdAt, and department (via classifier).
+     * Server sets status (RECEIVED), createdAt, department (via classifier),
+     * and slaDeadline (via SlaPolicy, based on category).
      */
     public Complaint create(ComplaintRequest request) {
         Complaint complaint = new Complaint();
@@ -36,9 +39,11 @@ public class ComplaintService {
         complaint.setLatitude(request.getLatitude());
         complaint.setLongitude(request.getLongitude());
 
+        Instant now = Instant.now();
         complaint.setStatus(Status.RECEIVED);
-        complaint.setCreatedAt(Instant.now());
+        complaint.setCreatedAt(now);
         complaint.setDepartment(classifier.routeToDepartment(request.getCategory()));
+        complaint.setSlaDeadline(slaPolicy.deadlineFor(request.getCategory(), now));
 
         return repository.save(complaint);
     }
