@@ -10,8 +10,10 @@ import com.urbanpulse.model.Status;
 import com.urbanpulse.model.StatusHistoryEntry;
 import com.urbanpulse.repository.ComplaintRepository;
 import com.urbanpulse.repository.StatusHistoryRepository;
+import com.urbanpulse.security.AccessScope;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -32,11 +34,12 @@ public class ComplaintService {
     private final ComplaintEventPublisher events;
     private final StatusHistoryRepository historyRepository;
     private final TransactionTemplate tx;
+    private final AccessScope scope;
 
     public ComplaintService(ComplaintRepository repository, RoutingClassifier classifier,
                             CategoryClassifier categoryClassifier, SlaPolicy slaPolicy,
                             ComplaintEventPublisher events, StatusHistoryRepository historyRepository,
-                            TransactionTemplate tx) {
+                            TransactionTemplate tx, AccessScope scope) {
         this.repository = repository;
         this.classifier = classifier;
         this.categoryClassifier = categoryClassifier;
@@ -44,6 +47,7 @@ public class ComplaintService {
         this.events = events;
         this.historyRepository = historyRepository;
         this.tx = tx;
+        this.scope = scope;
     }
 
     /**
@@ -80,9 +84,10 @@ public class ComplaintService {
 
         // Complaint and its first history row commit together; the live event is
         // sent only after the commit so a subscriber's follow-up GET always finds it.
+        String actor = scope.username();
         Complaint saved = tx.execute(status -> {
             Complaint c = repository.save(complaint);
-            historyRepository.save(new StatusHistoryEntry(c.getId(), null, Status.RECEIVED, now, null));
+            historyRepository.save(new StatusHistoryEntry(c.getId(), null, Status.RECEIVED, now, actor));
             return c;
         });
         events.created(saved);
@@ -99,8 +104,18 @@ public class ComplaintService {
         return repository.findAll();
     }
 
-    /** List complaints, newest first, optionally filtered by status/category/department. */
+    /**
+     * List complaints, newest first, optionally filtered by status/category/department.
+     * A logged-in OFFICIAL always gets only their own department, whatever they ask for.
+     */
     public List<Complaint> search(Status status, Category category, String department) {
+        if (scope.isRestricted()) {
+            // Fail closed: a restricted caller with no known department sees nothing.
+            department = scope.department().orElse(null);
+            if (department == null) {
+                return List.of();
+            }
+        }
         Specification<Complaint> spec = Specification.where(null);
         if (status != null) {
             spec = spec.and((root, q, cb) -> cb.equal(root.get("status"), status));
@@ -109,24 +124,36 @@ public class ComplaintService {
             spec = spec.and((root, q, cb) -> cb.equal(root.get("category"), category));
         }
         if (department != null && !department.isBlank()) {
-            spec = spec.and((root, q, cb) -> cb.equal(root.get("department"), department));
+            String dept = department;
+            spec = spec.and((root, q, cb) -> cb.equal(root.get("department"), dept));
         }
         return repository.findAll(spec, Sort.by(Sort.Direction.DESC, "createdAt"));
     }
 
     /** Open complaints already past their SLA deadline, most overdue first. */
     public List<Complaint> findOverdue() {
-        return repository.findBySlaDeadlineBeforeAndStatusNotOrderBySlaDeadlineAsc(Instant.now(), Status.RESOLVED);
+        return repository.findBySlaDeadlineBeforeAndStatusNotOrderBySlaDeadlineAsc(Instant.now(), Status.RESOLVED)
+                .stream().filter(scope::allows).toList();
     }
 
     /** Complaints the SLA job has escalated, most recently escalated first. */
     public List<Complaint> findEscalated() {
-        return repository.findByEscalatedAtIsNotNullOrderByEscalatedAtDesc();
+        return repository.findByEscalatedAtIsNotNullOrderByEscalatedAtDesc()
+                .stream().filter(scope::allows).toList();
     }
 
+    /**
+     * Fetch one complaint. 404 if it doesn't exist; 403 if the caller is an OFFICIAL
+     * and it belongs to another department. Every single-complaint operation
+     * (get, history, guidance, status change) goes through here.
+     */
     public Complaint findById(Long id) {
-        return repository.findById(id)
+        Complaint complaint = repository.findById(id)
                 .orElseThrow(() -> new ComplaintNotFoundException(id));
+        if (!scope.allows(complaint)) {
+            throw new AccessDeniedException("This complaint belongs to another department");
+        }
+        return complaint;
     }
 
     /**
@@ -143,11 +170,12 @@ public class ComplaintService {
         }
         Status previous = complaint.getStatus();
         Instant now = Instant.now();
+        String actor = scope.username();
         complaint.setStatus(newStatus);
         complaint.setResolvedAt(newStatus == Status.RESOLVED ? now : null);
         Complaint saved = tx.execute(status -> {
             Complaint c = repository.save(complaint);
-            historyRepository.save(new StatusHistoryEntry(c.getId(), previous, newStatus, now, null));
+            historyRepository.save(new StatusHistoryEntry(c.getId(), previous, newStatus, now, actor));
             return c;
         });
         events.statusChanged(saved);

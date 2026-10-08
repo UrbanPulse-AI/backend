@@ -5,6 +5,7 @@ import com.urbanpulse.model.Category;
 import com.urbanpulse.model.Complaint;
 import com.urbanpulse.model.Status;
 import com.urbanpulse.repository.ComplaintRepository;
+import com.urbanpulse.security.AccessScope;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -21,9 +22,11 @@ import java.util.Map;
 public class StatsService {
 
     private final ComplaintRepository repository;
+    private final AccessScope scope;
 
-    public StatsService(ComplaintRepository repository) {
+    public StatsService(ComplaintRepository repository, AccessScope scope) {
         this.repository = repository;
+        this.scope = scope;
     }
 
     public ComplaintStats compute() {
@@ -31,7 +34,8 @@ public class StatsService {
     }
 
     ComplaintStats compute(Instant now) {
-        List<Complaint> all = repository.findAll();
+        // An OFFICIAL's numbers cover only their own department.
+        List<Complaint> all = repository.findAll().stream().filter(scope::allows).toList();
 
         Map<String, Long> byStatus = new LinkedHashMap<>();
         for (Status s : Status.values()) {

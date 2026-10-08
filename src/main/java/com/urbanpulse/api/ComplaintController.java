@@ -6,6 +6,7 @@ import com.urbanpulse.model.Status;
 import com.urbanpulse.model.StatusHistoryEntry;
 import com.urbanpulse.service.ClusteringService;
 import com.urbanpulse.service.ComplaintService;
+import com.urbanpulse.security.AccessScope;
 import com.urbanpulse.service.EscalationService;
 import com.urbanpulse.service.StatsService;
 import jakarta.validation.Valid;
@@ -34,13 +35,16 @@ public class ComplaintController {
     private final ClusteringService clusteringService;
     private final StatsService statsService;
     private final EscalationService escalationService;
+    private final AccessScope scope;
 
     public ComplaintController(ComplaintService service, ClusteringService clusteringService,
-                               StatsService statsService, EscalationService escalationService) {
+                               StatsService statsService, EscalationService escalationService,
+                               AccessScope scope) {
         this.service = service;
         this.clusteringService = clusteringService;
         this.statsService = statsService;
         this.escalationService = escalationService;
+        this.scope = scope;
     }
 
     /** Create a complaint. Server sets id, status, department, createdAt. */
@@ -77,9 +81,11 @@ public class ComplaintController {
      */
     @PostMapping("/escalate-overdue")
     public Map<String, Object> escalateOverdue() {
-        List<Complaint> escalated = escalationService.escalateOverdue();
-        return Map.of("escalated", escalated.size(),
-                "complaintIds", escalated.stream().map(Complaint::getId).toList());
+        // The check itself covers every department (like the scheduler); the response
+        // lists only what the caller is allowed to see.
+        List<Complaint> visible = escalationService.escalateOverdue().stream().filter(scope::allows).toList();
+        return Map.of("escalated", visible.size(),
+                "complaintIds", visible.stream().map(Complaint::getId).toList());
     }
 
     /** Aggregate accountability metrics for the dashboard. */

@@ -4,6 +4,7 @@ import com.urbanpulse.api.ComplaintCluster;
 import com.urbanpulse.model.Category;
 import com.urbanpulse.model.Complaint;
 import com.urbanpulse.repository.ComplaintRepository;
+import com.urbanpulse.security.AccessScope;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -27,9 +28,11 @@ import java.util.stream.Collectors;
 public class ClusteringService {
 
     private final ComplaintRepository repository;
+    private final AccessScope scope;
 
-    public ClusteringService(ComplaintRepository repository) {
+    public ClusteringService(ComplaintRepository repository, AccessScope scope) {
         this.repository = repository;
+        this.scope = scope;
     }
 
     /**
@@ -41,6 +44,7 @@ public class ClusteringService {
         List<ComplaintCluster> clusters = new ArrayList<>();
 
         Map<Category, List<Complaint>> byCategory = repository.findAll().stream()
+                .filter(scope::allows)
                 .collect(Collectors.groupingBy(Complaint::getCategory));
 
         for (Map.Entry<Category, List<Complaint>> entry : byCategory.entrySet()) {

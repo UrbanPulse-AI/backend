@@ -1,0 +1,66 @@
+package com.urbanpulse.security;
+
+import com.urbanpulse.model.Complaint;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Component;
+
+import java.util.Optional;
+
+/**
+ * Answers "who is calling, and what may they see?" for the service layer.
+ *
+ * An authenticated OFFICIAL is restricted to complaints routed to their own
+ * department. Everyone else (citizens, auditors, and all callers when security
+ * is disabled) is not restricted here.
+ *
+ * Fails closed: an OFFICIAL whose department cannot be determined is allowed
+ * to see nothing, rather than everything.
+ *
+ * WORK IN PROGRESS: citizens are not limited to their own complaints because
+ * complaints do not record an owner yet.
+ */
+@Component
+public class AccessScope {
+
+    /** The current user's name, or null when nobody is authenticated. */
+    public String username() {
+        Authentication auth = current();
+        return auth == null ? null : auth.getName();
+    }
+
+    /** True when the caller is an authenticated OFFICIAL, who may see only one department. */
+    public boolean isRestricted() {
+        Authentication auth = current();
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_OFFICIAL"));
+    }
+
+    /** The department a restricted caller is limited to; empty if unrestricted or unknown. */
+    public Optional<String> department() {
+        if (!isRestricted()) {
+            return Optional.empty();
+        }
+        Object principal = current().getPrincipal();
+        if (principal instanceof UrbanPulseUser user && user.getDepartment() != null && !user.getDepartment().isBlank()) {
+            return Optional.of(user.getDepartment());
+        }
+        return Optional.empty();
+    }
+
+    /** True when the caller may see this complaint. */
+    public boolean allows(Complaint complaint) {
+        if (!isRestricted()) {
+            return true;
+        }
+        return department().map(d -> d.equals(complaint.getDepartment())).orElse(false);
+    }
+
+    private Authentication current() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
+            return null;
+        }
+        return auth;
+    }
+}
