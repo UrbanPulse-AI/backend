@@ -57,13 +57,20 @@ public class ComplaintService {
                 .orElseThrow(() -> new ComplaintNotFoundException(id));
     }
 
-    /** Admin status transition (e.g. RECEIVED -> ASSIGNED). No transition graph enforced yet. */
+    /**
+     * Admin status transition. Enforces the lifecycle in {@link Status} and
+     * stamps/clears {@code resolvedAt} so SLA compliance can be measured.
+     */
     public Complaint updateStatus(Long id, Status newStatus) {
         if (newStatus == null) {
             throw new IllegalArgumentException("status is required");
         }
         Complaint complaint = findById(id);
+        if (!complaint.getStatus().canTransitionTo(newStatus)) {
+            throw new InvalidStatusTransitionException(complaint.getStatus(), newStatus);
+        }
         complaint.setStatus(newStatus);
+        complaint.setResolvedAt(newStatus == Status.RESOLVED ? Instant.now() : null);
         return repository.save(complaint);
     }
 }

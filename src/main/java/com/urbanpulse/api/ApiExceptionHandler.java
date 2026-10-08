@@ -1,6 +1,7 @@
 package com.urbanpulse.api;
 
 import com.urbanpulse.service.ComplaintNotFoundException;
+import com.urbanpulse.service.InvalidStatusTransitionException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -22,6 +23,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ComplaintNotFoundException.class)
     public ResponseEntity<Map<String, Object>> handleNotFound(ComplaintNotFoundException ex) {
         return error(HttpStatus.NOT_FOUND, ex.getMessage(), null);
+    }
+
+    @ExceptionHandler(InvalidStatusTransitionException.class)
+    public ResponseEntity<Map<String, Object>> handleInvalidTransition(InvalidStatusTransitionException ex) {
+        return error(HttpStatus.CONFLICT, ex.getMessage(), null);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

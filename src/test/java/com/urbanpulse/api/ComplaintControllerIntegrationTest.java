@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -177,6 +178,75 @@ class ComplaintControllerIntegrationTest {
                 .first()
                 .satisfies(c -> assertThat(c.getCount()).isEqualTo(3));
         assertThat(clusters).noneMatch(c -> c.getCategory() == Category.GARBAGE);
+    }
+
+    @Test
+    void statusMovesThroughFullLifecycleAndStampsResolvedAt() {
+        Complaint c = createAndReturn("Leak at main valve", Category.WATER_LEAKAGE, 30.30, 76.30);
+        assertThat(c.getResolvedAt()).isNull();
+
+        assertThat(patchStatus(c.getId(), Status.ASSIGNED).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(patchStatus(c.getId(), Status.IN_PROGRESS).getStatusCode()).isEqualTo(HttpStatus.OK);
+        ResponseEntity<Complaint> resolved = patchStatusAs(c.getId(), Status.RESOLVED);
+
+        assertThat(resolved.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(resolved.getBody().getStatus()).isEqualTo(Status.RESOLVED);
+        assertThat(resolved.getBody().getResolvedAt()).isNotNull();
+    }
+
+    @Test
+    void skippingAStatusStepReturns409() {
+        Complaint c = createAndReturn("Pothole", Category.POTHOLE, 30.31, 76.31);
+
+        ResponseEntity<String> response = patchStatus(c.getId(), Status.RESOLVED);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).contains("RECEIVED").contains("RESOLVED");
+        assertThat(rest.getForObject("/api/complaints/" + c.getId(), Complaint.class).getStatus())
+                .isEqualTo(Status.RECEIVED);
+    }
+
+    @Test
+    void reopeningAResolvedComplaintClearsResolvedAt() {
+        Complaint c = createAndReturn("Streetlight", Category.STREETLIGHT, 30.32, 76.32);
+        patchStatus(c.getId(), Status.ASSIGNED);
+        patchStatus(c.getId(), Status.IN_PROGRESS);
+        patchStatus(c.getId(), Status.RESOLVED);
+
+        ResponseEntity<Complaint> reopened = patchStatusAs(c.getId(), Status.IN_PROGRESS);
+
+        assertThat(reopened.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(reopened.getBody().getResolvedAt()).isNull();
+    }
+
+    @Test
+    void patchWithSameStatusReturns409() {
+        Complaint c = createAndReturn("Garbage", Category.GARBAGE, 30.33, 76.33);
+
+        assertThat(patchStatus(c.getId(), Status.RECEIVED).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    private Complaint createAndReturn(String description, Category category, double lat, double lon) {
+        ComplaintRequest request = new ComplaintRequest();
+        request.setDescription(description);
+        request.setCategory(category);
+        request.setLatitude(lat);
+        request.setLongitude(lon);
+        return rest.postForEntity("/api/complaints", request, Complaint.class).getBody();
+    }
+
+    private ResponseEntity<String> patchStatus(Long id, Status status) {
+        StatusUpdateRequest body = new StatusUpdateRequest();
+        body.setStatus(status);
+        return rest.exchange("/api/complaints/" + id + "/status", HttpMethod.PATCH,
+                new HttpEntity<>(body), String.class);
+    }
+
+    private ResponseEntity<Complaint> patchStatusAs(Long id, Status status) {
+        StatusUpdateRequest body = new StatusUpdateRequest();
+        body.setStatus(status);
+        return rest.exchange("/api/complaints/" + id + "/status", HttpMethod.PATCH,
+                new HttpEntity<>(body), Complaint.class);
     }
 
     @Test

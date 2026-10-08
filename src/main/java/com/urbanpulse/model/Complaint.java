@@ -55,7 +55,19 @@ public class Complaint {
     @Column
     private Instant slaDeadline;
 
+    /** When the complaint reached RESOLVED; null while open. Used to judge SLA compliance. */
+    @Column
+    private Instant resolvedAt;
+
     public Complaint() {
+    }
+
+    public Instant getResolvedAt() {
+        return resolvedAt;
+    }
+
+    public void setResolvedAt(Instant resolvedAt) {
+        this.resolvedAt = resolvedAt;
     }
 
     public Long getId() {
