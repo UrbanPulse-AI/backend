@@ -129,7 +129,21 @@ Honest snapshot of where the backend is.
 - Demo mode (`demo` profile): sample data on an in-memory DB plus a bundled
   map/form/admin UI, checked in a browser (form submit, live classifier hint,
   status buttons, WebSocket toast, mobile width)
-- docker-compose Postgres/PostGIS, GitHub Actions CI, 41 automated tests
+- docker-compose Postgres/PostGIS, GitHub Actions CI, 78 automated tests
+
+**Work in progress (working and tested, but deliberately limited)**
+- Status history: a `status_history` table written with every change;
+  `GET /api/complaints/{id}/history`. Not yet a foreign key to the complaint.
+- SLA escalation: a scheduled job escalates open complaints past their deadline
+  once (records `escalatedAt`/`escalatedTo`, pushes an `ESCALATED` event);
+  `POST /escalate-overdue` runs it on demand. It polls the database; it is not
+  the Kafka design from the report, assumes one backend instance, and notifies nobody.
+- Guidance: `GET /api/complaints/{id}/guidance` returns the office, a ready-made
+  script and a checklist from `guidance/guidance-data.json`. The offices are
+  placeholder SAMPLE DATA, one per department, not chosen by ward.
+- Login and roles (CITIZEN, OFFICIAL, AUDITOR) with an official limited to their
+  own department. Off by default; turn on with the `secure` profile, which uses
+  throwaway demo accounts. HTTP Basic only, in-memory users, no login page.
 
 **Known limitations (read before demoing)**
 - **Classifier accuracy is unproven.** It scores 36/36 on a small held-out set,
@@ -139,7 +153,10 @@ Honest snapshot of where the backend is.
   category per report, so complaints that span two issues get one best guess.
 - **No PostGIS usage yet.** The database image includes PostGIS, but clustering
   runs in application code (O(n^2) per category, fine for a pilot).
-- **No authentication.** Anyone can call the status-change endpoint.
+- **Login is off by default**, so with default settings anyone can call the
+  status-change endpoint. When it is on, citizens can still read any complaint by
+  id (complaints have no owner yet) and the live WebSocket feed is not
+  department-scoped. Do not expose the backend publicly yet.
 - Tested against PostgreSQL 14 (embedded), not the PostGIS 16 image in
   docker-compose. Schema is auto-created by Hibernate (`ddl-auto=update`);
   production would need Flyway/Liquibase migrations.
@@ -148,8 +165,11 @@ Honest snapshot of where the backend is.
 
 **Planned**
 - Move clustering to PostGIS `ST_ClusterDBSCAN` and verify on the real image
-- Auth/roles (citizen vs admin), pagination, DB migrations
-- SLA-breach alerting (overdue is queryable today; nothing notifies yet)
+- Finish the work-in-progress items: token login and citizen-owned complaints,
+  ward-based office lookup, real office data, notifications on escalation
+- The report's event-driven design (Kafka consumer for SLA events, Redis cache)
+  and an LLM baseline to benchmark the classifier
+- Pagination, DB migrations
 - Production frontends: complaint form + admin UI, map dashboard (teammates;
   the bundled demo UI can serve as a reference)
 - Real labelled dataset to measure and improve the classifier (teammate)

@@ -8,8 +8,9 @@ implemented and covered by tests. Example values are illustrative.
 - CORS: browser calls to `/api/**` are allowed from `http://localhost:5173` and
   `http://localhost:3000` by default. For another origin, set the
   `CORS_ALLOWED_ORIGINS` env var (comma-separated) before starting the backend.
-- No authentication yet — **the PATCH status endpoint is open**; do not expose this
-  backend publicly as-is.
+- Login and roles exist but are **off by default** (work in progress). With the default
+  settings every endpoint is open, **including PATCH status**; do not expose the backend
+  publicly like that. See "Login and roles" below.
 
 ## Endpoint summary
 
@@ -19,7 +20,11 @@ implemented and covered by tests. Example values are illustrative.
 | GET    | `/api/complaints`                 | List complaints, newest first, optional filters |
 | GET    | `/api/complaints/{id}`            | One complaint                                   |
 | PATCH  | `/api/complaints/{id}/status`     | Move a complaint through its lifecycle          |
+| GET    | `/api/complaints/{id}/history`    | Status trail of one complaint                   |
+| GET    | `/api/complaints/{id}/guidance`   | Office, script and checklist for the citizen    |
 | GET    | `/api/complaints/overdue`         | Open complaints past their SLA deadline         |
+| GET    | `/api/complaints/escalated`       | Complaints the SLA job has escalated            |
+| POST   | `/api/complaints/escalate-overdue`| Run the SLA escalation check now                |
 | GET    | `/api/complaints/stats`           | Dashboard metrics                               |
 | GET    | `/api/complaints/clusters`        | Likely-duplicate groups (for the map)           |
 | POST   | `/api/classify`                   | Preview the category/department for a text      |
@@ -39,10 +44,15 @@ implemented and covered by tests. Example values are illustrative.
   "createdAt": "2026-10-08T11:20:00Z",
   "slaDeadline": "2026-10-11T11:20:00Z",
   "resolvedAt": null,
-  "categoryConfidence": null
+  "categoryConfidence": null,
+  "escalatedAt": null,
+  "escalatedTo": null
 }
 ```
 
+- `escalatedAt` / `escalatedTo`: set once by the SLA escalation job when an open complaint
+  passes its deadline, e.g. `"Supervisor, Public Works Department"`; null otherwise. They
+  stay set after the complaint is resolved (it records that it was escalated).
 - `category`: `POTHOLE` | `GARBAGE` | `WATER_LEAKAGE` | `STREETLIGHT` | `DRAINAGE` | `ILLEGAL_CONSTRUCTION`
 - `status`: `RECEIVED` | `ASSIGNED` | `IN_PROGRESS` | `RESOLVED`
 - `department`, `slaDeadline`, `createdAt`, `status` are set by the server.
@@ -70,7 +80,8 @@ Errors raised by the API share one shape:
 ```
 
 `fieldErrors` is present only for validation failures. Codes used: `400` invalid
-input, `404` unknown complaint id, `409` illegal status change.
+input, `401` not logged in and `403` not allowed (both only when login is enabled),
+`404` unknown complaint id, `409` illegal status change.
 
 Caveat: a bad *query-string or path value* (e.g. `?status=NOPE`, `/api/complaints/abc`)
 returns `400` in Spring Boot's default error format rather than the shape above —
@@ -159,6 +170,68 @@ RECEIVED ──> ASSIGNED ──> IN_PROGRESS ──> RESOLVED
 }
 ```
 
+## GET /api/complaints/{id}/history
+
+*Work in progress.* Every status change of one complaint, oldest first. The first entry is
+the filing itself (`fromStatus` is null). Written together with the change, so it never
+disagrees with the complaint's current status.
+
+**200 OK**
+
+```json
+[
+  { "id": 1, "complaintId": 7, "fromStatus": null,       "toStatus": "RECEIVED",    "changedAt": "2026-10-08T11:20:00Z", "changedBy": null },
+  { "id": 2, "complaintId": 7, "fromStatus": "RECEIVED", "toStatus": "ASSIGNED",    "changedAt": "2026-10-08T14:02:10Z", "changedBy": "pwd.official" }
+]
+```
+
+`changedBy` is the logged-in username, or null when login is off. **404** for an unknown id.
+
+## GET /api/complaints/{id}/guidance
+
+*Work in progress.* What the citizen should do next: which office to visit, what to say,
+and what to bring. Content comes from `guidance/guidance-data.json`.
+
+**200 OK**
+
+```json
+{
+  "trackingId": 7,
+  "department": "Public Works Department",
+  "office": {
+    "name": "Public Works Department, Zonal Office (sample)",
+    "address": "Sample address, Patiala, Punjab",
+    "latitude": 30.3398,
+    "longitude": 76.3869,
+    "hours": "Mon-Fri, 10:00-17:00 (sample)"
+  },
+  "script": "Hello, I filed a complaint on 8 Oct 2026 about pothole near 30.35400, 76.36600. My tracking id is 7. ...",
+  "checklist": ["A printout or screenshot of your tracking id (7)", "A photo ID (...)", "..."],
+  "sampleData": true,
+  "note": "SAMPLE DATA: these office details are placeholders for the demo, not real contact information."
+}
+```
+
+The tracking id is the complaint id. While `sampleData` is true the office details are
+placeholders: show the `note` to the user. One office per department for now; choosing the
+office by the citizen's ward is not built. **404** for an unknown id.
+
+## POST /api/complaints/escalate-overdue
+
+*Work in progress.* Runs the SLA escalation check immediately. The same check runs
+automatically on a timer (every 60 s by default). Every open complaint past its deadline
+that has not been escalated yet is escalated once (`escalatedAt` and `escalatedTo` are
+set and an `ESCALATED` event is published); calling it again returns 0.
+
+**200 OK**: `{ "escalated": 2, "complaintIds": [4, 9] }`
+
+Escalation currently means recording who the complaint goes to; nobody is notified yet.
+
+## GET /api/complaints/escalated
+
+Complaints that have been escalated (open or resolved), most recently escalated first.
+**200 OK**: array of Complaint objects.
+
 ## GET /api/complaints/overdue
 
 Complaints that are **not** `RESOLVED` and whose `slaDeadline` has passed, most overdue
@@ -175,14 +248,15 @@ Aggregate numbers for the dashboard. **200 OK**
   "byCategory":   { "POTHOLE": 2, "GARBAGE": 1, "WATER_LEAKAGE": 1, "STREETLIGHT": 0, "DRAINAGE": 0, "ILLEGAL_CONSTRUCTION": 0 },
   "byDepartment": { "Public Works Department": 2, "Sanitation Department": 1, "Water Supply Board": 1 },
   "overdue": 1,
+  "escalated": 1,
   "resolved": 2,
   "resolvedWithinSla": 1,
   "slaComplianceRate": 0.5
 }
 ```
 
-Every status and category key is always present (zero if none); `byDepartment` only lists
-departments that have complaints. `slaComplianceRate` = `resolvedWithinSla / resolved`,
+`escalated` counts open complaints the SLA job has escalated. Every status and category key
+is always present (zero if none); `byDepartment` only lists departments that have complaints. `slaComplianceRate` = `resolvedWithinSla / resolved`,
 and is `null` until at least one complaint is resolved.
 
 ## GET /api/complaints/clusters
@@ -251,7 +325,8 @@ change publishes:
 }
 ```
 
-`type` is `CREATED` or `STATUS_CHANGED`; `complaint` is the object as it is after the change.
+`type` is `CREATED`, `STATUS_CHANGED` or `ESCALATED`; `complaint` is the object as it is after
+the change.
 Rejected requests publish nothing. Example with `@stomp/stompjs`:
 
 ```js
@@ -272,8 +347,33 @@ Messages are not replayed: a client that connects late (or reconnects) should ca
 
 ---
 
+## Login and roles
+
+*Work in progress, off by default.* Set `urbanpulse.security.enabled=true` to turn it on;
+the `secure` profile does that and adds throwaway **demo accounts** (see
+`application-secure.properties`; never use those passwords on a reachable server).
+Login is HTTP Basic (`Authorization: Basic ...`); there is no login page or token yet.
+
+| Role | May do |
+| --- | --- |
+| `CITIZEN` | File complaints, preview classification, read a complaint, its history and guidance |
+| `OFFICIAL` | Everything a citizen can, plus change status, run the escalation check and read stats, overdue, escalated and clusters; **only for their own department** |
+| `AUDITOR` | Read everything across all departments, including stats; cannot change anything |
+
+An official's list, get-by-id, history, guidance, stats, overdue, escalated and clusters cover
+only their own department; asking for another department's complaint returns `403`, and
+`?department=` cannot widen the view. Anonymous callers get `401` except for the bundled UI page.
+Status changes and filings record the username in the history (`changedBy`).
+
+Known gaps: users are defined in configuration and held in memory; citizens can read any
+complaint by id because complaints do not record an owner yet; the WebSocket feed requires
+login but is not department-scoped, and browsers cannot send Basic credentials on a WebSocket,
+so the live map needs a token-based login to work with this switched on.
+
 ## Not built yet
 
-- Authentication / roles (admin vs citizen)
+- Token-based login, citizen-owned complaints, and a department-scoped live feed
 - Pagination on `GET /api/complaints`
 - Moving duplicate clustering into PostGIS
+- Choosing the guidance office by the citizen's ward
+- Event streaming (Kafka) and a Redis cache
