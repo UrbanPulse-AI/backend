@@ -1,8 +1,11 @@
 package com.urbanpulse.api;
 
+import com.urbanpulse.model.Category;
 import com.urbanpulse.model.Complaint;
+import com.urbanpulse.model.Status;
 import com.urbanpulse.service.ClusteringService;
 import com.urbanpulse.service.ComplaintService;
+import com.urbanpulse.service.StatsService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -26,10 +29,13 @@ public class ComplaintController {
 
     private final ComplaintService service;
     private final ClusteringService clusteringService;
+    private final StatsService statsService;
 
-    public ComplaintController(ComplaintService service, ClusteringService clusteringService) {
+    public ComplaintController(ComplaintService service, ClusteringService clusteringService,
+                               StatsService statsService) {
         this.service = service;
         this.clusteringService = clusteringService;
+        this.statsService = statsService;
     }
 
     /** Create a complaint. Server sets id, status, department, createdAt. */
@@ -39,10 +45,25 @@ public class ComplaintController {
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
 
-    /** List all complaints. */
+    /** List complaints (newest first). Optional filters: status, category, department. */
     @GetMapping
-    public List<Complaint> findAll() {
-        return service.findAll();
+    public List<Complaint> findAll(
+            @RequestParam(required = false) Status status,
+            @RequestParam(required = false) Category category,
+            @RequestParam(required = false) String department) {
+        return service.search(status, category, department);
+    }
+
+    /** Open complaints that have passed their SLA deadline, most overdue first. */
+    @GetMapping("/overdue")
+    public List<Complaint> findOverdue() {
+        return service.findOverdue();
+    }
+
+    /** Aggregate accountability metrics for the dashboard. */
+    @GetMapping("/stats")
+    public ComplaintStats stats() {
+        return statsService.compute();
     }
 
     /** Fetch a single complaint. 404 if the id doesn't exist. */

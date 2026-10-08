@@ -2,9 +2,12 @@ package com.urbanpulse.service;
 
 import com.urbanpulse.api.ComplaintRequest;
 import com.urbanpulse.classifier.RoutingClassifier;
+import com.urbanpulse.model.Category;
 import com.urbanpulse.model.Complaint;
 import com.urbanpulse.model.Status;
 import com.urbanpulse.repository.ComplaintRepository;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -50,6 +53,26 @@ public class ComplaintService {
 
     public List<Complaint> findAll() {
         return repository.findAll();
+    }
+
+    /** List complaints, newest first, optionally filtered by status/category/department. */
+    public List<Complaint> search(Status status, Category category, String department) {
+        Specification<Complaint> spec = Specification.where(null);
+        if (status != null) {
+            spec = spec.and((root, q, cb) -> cb.equal(root.get("status"), status));
+        }
+        if (category != null) {
+            spec = spec.and((root, q, cb) -> cb.equal(root.get("category"), category));
+        }
+        if (department != null && !department.isBlank()) {
+            spec = spec.and((root, q, cb) -> cb.equal(root.get("department"), department));
+        }
+        return repository.findAll(spec, Sort.by(Sort.Direction.DESC, "createdAt"));
+    }
+
+    /** Open complaints already past their SLA deadline, most overdue first. */
+    public List<Complaint> findOverdue() {
+        return repository.findBySlaDeadlineBeforeAndStatusNotOrderBySlaDeadlineAsc(Instant.now(), Status.RESOLVED);
     }
 
     public Complaint findById(Long id) {
