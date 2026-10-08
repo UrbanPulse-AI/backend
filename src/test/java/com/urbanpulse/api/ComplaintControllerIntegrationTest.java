@@ -3,6 +3,8 @@ package com.urbanpulse.api;
 import com.urbanpulse.model.Category;
 import com.urbanpulse.model.Complaint;
 import com.urbanpulse.model.Status;
+import com.urbanpulse.repository.ComplaintRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -15,6 +17,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -28,6 +31,15 @@ class ComplaintControllerIntegrationTest {
 
     @Autowired
     private TestRestTemplate rest;
+
+    @Autowired
+    private ComplaintRepository repository;
+
+    /** Each test starts from an empty table so assertions don't depend on test order. */
+    @BeforeEach
+    void cleanDatabase() {
+        repository.deleteAll();
+    }
 
     @Test
     void postCreatesComplaintWithServerSetFields() {
@@ -165,6 +177,49 @@ class ComplaintControllerIntegrationTest {
                 .first()
                 .satisfies(c -> assertThat(c.getCount()).isEqualTo(3));
         assertThat(clusters).noneMatch(c -> c.getCategory() == Category.GARBAGE);
+    }
+
+    @Test
+    void postWithMissingCategoryReturns400() {
+        Map<String, Object> body = Map.of(
+                "description", "No category given", "latitude", 30.35, "longitude", 76.36);
+
+        ResponseEntity<String> response = rest.postForEntity("/api/complaints", body, String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).contains("category");
+    }
+
+    @Test
+    void postWithBlankDescriptionReturns400() {
+        Map<String, Object> body = Map.of(
+                "description", "  ", "category", "POTHOLE", "latitude", 30.35, "longitude", 76.36);
+
+        ResponseEntity<String> response = rest.postForEntity("/api/complaints", body, String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).contains("description");
+    }
+
+    @Test
+    void postWithOutOfRangeCoordinatesReturns400() {
+        Map<String, Object> body = Map.of(
+                "description", "Bad coords", "category", "POTHOLE", "latitude", 123.0, "longitude", 76.36);
+
+        ResponseEntity<String> response = rest.postForEntity("/api/complaints", body, String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).contains("latitude");
+    }
+
+    @Test
+    void postWithUnknownCategoryReturns400() {
+        Map<String, Object> body = Map.of(
+                "description", "Alien", "category", "UFO_SIGHTING", "latitude", 30.35, "longitude", 76.36);
+
+        ResponseEntity<String> response = rest.postForEntity("/api/complaints", body, String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     private void createComplaint(String description, Category category, double lat, double lon) {

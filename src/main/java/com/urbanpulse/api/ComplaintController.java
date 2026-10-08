@@ -3,6 +3,7 @@ package com.urbanpulse.api;
 import com.urbanpulse.model.Complaint;
 import com.urbanpulse.service.ClusteringService;
 import com.urbanpulse.service.ComplaintService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,7 +34,7 @@ public class ComplaintController {
 
     /** Create a complaint. Server sets id, status, department, createdAt. */
     @PostMapping
-    public ResponseEntity<Complaint> create(@RequestBody ComplaintRequest request) {
+    public ResponseEntity<Complaint> create(@Valid @RequestBody ComplaintRequest request) {
         Complaint saved = service.create(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
