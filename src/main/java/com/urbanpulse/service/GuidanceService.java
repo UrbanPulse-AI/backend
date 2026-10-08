@@ -30,8 +30,8 @@ public class GuidanceService {
             DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH).withZone(ZoneId.of("Asia/Kolkata"));
 
     /** Shape of the JSON data file. */
-    record GuidanceData(boolean sampleData, String note, Map<String, Guidance.Office> offices,
-                        String scriptTemplate, List<String> checklist) {
+    record GuidanceData(boolean sampleData, String note, String maintainerNote,
+                        Map<String, Guidance.Office> offices, String scriptTemplate, List<String> checklist) {
     }
 
     private final GuidanceData data;

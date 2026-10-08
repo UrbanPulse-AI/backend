@@ -64,5 +64,7 @@ class GuidanceServiceTest {
 
         assertThat(g.sampleData()).isTrue();
         assertThat(g.note()).contains("SAMPLE DATA");
+        // The note is shown to citizens, so it must not carry developer instructions.
+        assertThat(g.note()).doesNotContain("RoutingClassifier").doesNotContain("Replace");
     }
 }

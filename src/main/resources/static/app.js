@@ -102,6 +102,7 @@
       { n: s.total, l: 'Total complaints', cls: '' },
       { n: open, l: 'Open', cls: '' },
       { n: s.overdue, l: 'Overdue (SLA breached)', cls: s.overdue > 0 ? 'bad' : '' },
+      { n: s.escalated, l: 'Escalated to supervisor', cls: s.escalated > 0 ? 'bad' : '' },
       { n: s.resolved, l: 'Resolved', cls: '' },
       { n: rate, l: 'Resolved within SLA', cls: s.slaComplianceRate != null && s.slaComplianceRate >= 0.8 ? 'good' : '' }
     ];
@@ -162,10 +163,13 @@
       return '<li class="item" tabindex="0" data-id="' + c.id + '">' +
         '<div class="row"><span class="badge b-' + esc(c.status) + '">' + esc(pretty(c.status)) + '</span>' +
         '<span class="cat">' + esc(pretty(c.category)) + (dup ? ' · duplicate group' : '') + '</span>' +
-        (sla.text ? '<span class="sla ' + sla.cls + '">' + esc(sla.text) + '</span>' : '') + '</div>' +
+        (sla.text ? '<span class="sla ' + sla.cls + '">' + esc(sla.text) + '</span>' : '') +
+        (c.escalatedTo && c.status !== 'RESOLVED' ? '<span class="tag">Escalated: ' + esc(c.escalatedTo) + '</span>' : '') + '</div>' +
         '<div class="desc">' + esc(c.description) + '</div>' +
         '<div class="meta">' + esc(c.department) + (c.categoryConfidence != null ? ' · auto-categorised (' + Math.round(c.categoryConfidence * 100) + '%)' : '') + '</div>' +
-        (buttons ? '<div class="actions">' + buttons + '</div>' : '') + '</li>';
+        '<div class="actions">' + buttons +
+        '<button type="button" data-history="' + c.id + '">History</button></div>' +
+        '<div class="trail" id="trail-' + c.id + '" hidden></div></li>';
     }).join('');
   }
 
@@ -232,6 +236,7 @@
     var msg = $('formMsg');
     msg.className = 'msg';
     msg.textContent = '';
+    $('guidance').hidden = true;
     var body = {
       description: $('description').value.trim(),
       latitude: state.picked.lat,
@@ -248,6 +253,7 @@
         $('hint').textContent = '';
         $('category').value = '';
         refresh();
+        showGuidance(c.id);
       } else {
         msg.className = 'msg err';
         msg.textContent = errorText(res);
@@ -258,6 +264,12 @@
 
   /* ---------- list interactions ---------- */
   $('list').addEventListener('click', function (ev) {
+    var hbtn = ev.target.closest('button[data-history]');
+    if (hbtn) {
+      ev.stopPropagation();
+      toggleHistory(hbtn.getAttribute('data-history'));
+      return;
+    }
     var btn = ev.target.closest('button[data-status]');
     if (btn) {
       ev.stopPropagation();
@@ -278,6 +290,41 @@
       focusComplaint(ev.target);
     }
   });
+  function toggleHistory(id) {
+    var box = $('trail-' + id);
+    if (!box) { return; }
+    if (!box.hidden) { box.hidden = true; return; }
+    call('/api/complaints/' + id + '/history').then(function (res) {
+      if (!res.ok) { toast(errorText(res)); return; }
+      box.innerHTML = '<ol>' + res.data.map(function (h) {
+        return '<li>' + esc(h.fromStatus ? pretty(h.fromStatus) + ' → ' : 'Filed as ') + esc(pretty(h.toStatus)) +
+          ' · ' + esc(new Date(h.changedAt).toLocaleString()) + (h.changedBy ? ' · by ' + esc(h.changedBy) : '') + '</li>';
+      }).join('') + '</ol>';
+      box.hidden = false;
+    });
+  }
+
+  function showGuidance(id) {
+    var box = $('guidance');
+    call('/api/complaints/' + id + '/guidance').then(function (res) {
+      if (!res.ok) { box.hidden = true; return; }
+      var g = res.data;
+      box.innerHTML = '<h3>Your next steps (tracking id ' + esc(g.trackingId) + ')</h3>' +
+        '<p><b>Office to visit:</b> ' + esc(g.office.name) + ', ' + esc(g.office.address) + ' (' + esc(g.office.hours) + ')</p>' +
+        '<p><b>What to say:</b></p><blockquote>' + esc(g.script) + '</blockquote>' +
+        '<p><b>What to bring:</b></p><ul>' + g.checklist.map(function (item) { return '<li>' + esc(item) + '</li>'; }).join('') + '</ul>' +
+        (g.sampleData && g.note ? '<div class="note">' + esc(g.note) + '</div>' : '');
+      box.hidden = false;
+    });
+  }
+
+  $('runSla').addEventListener('click', function () {
+    call('/api/complaints/escalate-overdue', { method: 'POST' }).then(function (res) {
+      toast(res.ok ? 'SLA check: ' + res.data.escalated + ' complaint(s) escalated' : errorText(res));
+      refresh();
+    });
+  });
+
   function focusComplaint(li) {
     if (!li) { return; }
     var id = Number(li.getAttribute('data-id'));
@@ -334,7 +381,9 @@
         var c = ev.complaint;
         toast(ev.type === 'CREATED'
           ? 'New complaint: ' + pretty(c.category)
-          : 'Complaint #' + c.id + ' is now ' + pretty(c.status));
+          : ev.type === 'ESCALATED'
+            ? 'Complaint #' + c.id + ' escalated: ' + c.escalatedTo
+            : 'Complaint #' + c.id + ' is now ' + pretty(c.status));
         refreshSoon();
       });
     };

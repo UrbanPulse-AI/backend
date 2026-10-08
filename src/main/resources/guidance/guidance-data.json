@@ -1,6 +1,7 @@
 {
   "sampleData": true,
-  "note": "SAMPLE DATA: office names, addresses, coordinates and hours below are placeholders for the demo. Replace them with real ward-office data from the dataset workstream. Keys must match the department names produced by RoutingClassifier; \"default\" is used when a department has no entry.",
+  "note": "SAMPLE DATA: these office details are placeholders for the demo, not real contact information.",
+  "maintainerNote": "Replace the offices below with real ward-office data from the dataset workstream. Keys must match the department names produced by RoutingClassifier; \"default\" is used when a department has no entry. Not shown to citizens.",
   "offices": {
     "Public Works Department": {
       "name": "Public Works Department, Zonal Office (sample)",

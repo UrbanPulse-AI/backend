@@ -55,6 +55,21 @@ h2 { font-size: 16px; }
 .live .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
 .live.on .dot { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
 
+.topright { display: flex; align-items: center; gap: 14px; }
+.topright button { font-size: 13px; padding: 5px 10px; }
+
+.guidance { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+.guidance h3 { margin: 0 0 6px; font-size: 14px; }
+.guidance p { margin: 6px 0 2px; }
+.guidance blockquote { margin: 4px 0; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--bg); }
+.guidance ul { margin: 4px 0 0; padding-left: 18px; }
+.guidance .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
+
+.tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  color: var(--danger); border: 1px solid var(--danger); }
+.trail { margin: 6px 0 0; padding: 6px 10px; border-left: 3px solid var(--line); font-size: 12px; color: var(--muted); }
+.trail ol { margin: 0; padding-left: 16px; }
+
 .stats {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px;
   padding: 16px 16px 4px;
