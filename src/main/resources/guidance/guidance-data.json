@@ -1,0 +1,55 @@
+{
+  "sampleData": true,
+  "note": "SAMPLE DATA: office names, addresses, coordinates and hours below are placeholders for the demo. Replace them with real ward-office data from the dataset workstream. Keys must match the department names produced by RoutingClassifier; \"default\" is used when a department has no entry.",
+  "offices": {
+    "Public Works Department": {
+      "name": "Public Works Department, Zonal Office (sample)",
+      "address": "Sample address, Patiala, Punjab",
+      "latitude": 30.3398,
+      "longitude": 76.3869,
+      "hours": "Mon-Fri, 10:00-17:00 (sample)"
+    },
+    "Sanitation Department": {
+      "name": "Sanitation Department, Ward Office (sample)",
+      "address": "Sample address, Patiala, Punjab",
+      "latitude": 30.3450,
+      "longitude": 76.3800,
+      "hours": "Mon-Sat, 09:30-16:30 (sample)"
+    },
+    "Water Supply Board": {
+      "name": "Water Supply Board, Sub-Division Office (sample)",
+      "address": "Sample address, Patiala, Punjab",
+      "latitude": 30.3600,
+      "longitude": 76.3700,
+      "hours": "Mon-Fri, 10:00-17:00 (sample)"
+    },
+    "Electrical / Street Lighting": {
+      "name": "Electrical Wing, Street Lighting Cell (sample)",
+      "address": "Sample address, Patiala, Punjab",
+      "latitude": 30.3500,
+      "longitude": 76.3900,
+      "hours": "Mon-Fri, 10:00-17:00 (sample)"
+    },
+    "Town Planning & Enforcement": {
+      "name": "Town Planning and Enforcement Office (sample)",
+      "address": "Sample address, Patiala, Punjab",
+      "latitude": 30.3480,
+      "longitude": 76.3780,
+      "hours": "Mon-Fri, 10:00-17:00 (sample)"
+    },
+    "default": {
+      "name": "Municipal Corporation, Grievance Cell (sample)",
+      "address": "Sample address, Patiala, Punjab",
+      "latitude": 30.3398,
+      "longitude": 76.3869,
+      "hours": "Mon-Fri, 10:00-17:00 (sample)"
+    }
+  },
+  "scriptTemplate": "Hello, I filed a complaint on {filedDate} about {category} near {location}. My tracking id is {trackingId}. It was routed to your department and its current status is {status}. Could you please tell me who is handling it and when it is expected to be resolved?",
+  "checklist": [
+    "A printout or screenshot of your tracking id ({trackingId})",
+    "A photo ID (for example Aadhaar, voter ID or driving licence)",
+    "A photo of the issue, if you took one",
+    "The address or nearest landmark of the problem"
+  ]
+}
