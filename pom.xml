@@ -50,11 +50,11 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- In-memory DB so integration tests run without Postgres -->
+        <!-- In-memory DB: used by tests and by the zero-setup "demo" profile (no Postgres/Docker) -->
         <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
-            <scope>test</scope>
+            <scope>runtime</scope>
         </dependency>
         <!-- Real PostgreSQL binaries started in-process (no Docker) to verify Postgres compatibility -->
         <dependency>

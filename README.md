@@ -80,6 +80,24 @@ curl http://localhost:8080/api/complaints/overdue
 Full request/response shapes, error codes, and the WebSocket protocol are in
 [docs/api-contract.md](docs/api-contract.md).
 
+### Demo mode: see it running with no Docker or Postgres
+
+```bash
+mvn spring-boot:run -Dspring-boot.run.profiles=demo
+```
+
+Then open **http://localhost:8080**. The app starts on an in-memory database
+pre-loaded with 15 sample complaints around Patiala (duplicate clusters, overdue
+items, resolved on-time and late) and serves a bundled single-page UI: a map of
+complaints, a report form with a live category suggestion, an admin list with
+status buttons, summary stats, and live updates over WebSocket. Data resets on
+every restart.
+
+The bundled UI is a **reference/demo implementation** (plain HTML + JS in
+`src/main/resources/static`) so the backend can be shown end to end. It loads
+Leaflet, the map tiles, and the STOMP client from public CDNs, so it needs an
+internet connection. The team's production frontends are still separate work.
+
 ## Test
 
 ```bash
@@ -108,7 +126,10 @@ Honest snapshot of where the backend is.
 - Duplicate clustering: `GET /clusters` (haversine + union-find in app code)
 - Live WebSocket (STOMP) events on create / status change
 - CORS for local frontend dev servers
-- docker-compose Postgres/PostGIS, GitHub Actions CI, 39 automated tests
+- Demo mode (`demo` profile): sample data on an in-memory DB plus a bundled
+  map/form/admin UI, checked in a browser (form submit, live classifier hint,
+  status buttons, WebSocket toast, mobile width)
+- docker-compose Postgres/PostGIS, GitHub Actions CI, 41 automated tests
 
 **Known limitations (read before demoing)**
 - **Classifier accuracy is unproven.** It scores 36/36 on a small held-out set,
@@ -129,7 +150,8 @@ Honest snapshot of where the backend is.
 - Move clustering to PostGIS `ST_ClusterDBSCAN` and verify on the real image
 - Auth/roles (citizen vs admin), pagination, DB migrations
 - SLA-breach alerting (overdue is queryable today; nothing notifies yet)
-- Frontends: complaint form + admin UI, map dashboard (teammates)
+- Production frontends: complaint form + admin UI, map dashboard (teammates;
+  the bundled demo UI can serve as a reference)
 - Real labelled dataset to measure and improve the classifier (teammate)
 
 ## Improving the classifier

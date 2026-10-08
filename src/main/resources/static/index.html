@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UrbanPulse AI</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">UP</span>
+      <div>
+        <h1>UrbanPulse AI</h1>
+        <p>Grievance routing, duplicate clustering and SLA accountability</p>
+      </div>
+    </div>
+    <div class="live" id="live" title="WebSocket connection to the backend"><span class="dot"></span><span id="liveText">connecting…</span></div>
+  </header>
+
+  <section class="stats" id="stats" aria-label="Summary"></section>
+
+  <main class="layout">
+    <aside class="panel">
+      <form id="form" class="card" novalidate>
+        <h2>Report an issue</h2>
+        <label for="description">What's wrong?</label>
+        <textarea id="description" rows="3" maxlength="2000" placeholder="e.g. Big pothole near the main gate, bikes are skidding"></textarea>
+        <div id="hint" class="hint" aria-live="polite"></div>
+
+        <label for="category">Category</label>
+        <select id="category">
+          <option value="">Auto-detect from description</option>
+        </select>
+
+        <label>Location</label>
+        <div class="loc" id="loc">Click the map to drop a pin</div>
+
+        <button type="submit" id="submit" disabled>Submit complaint</button>
+        <div id="formMsg" class="msg" aria-live="polite"></div>
+      </form>
+
+      <div class="card">
+        <div class="listhead">
+          <h2>Complaints <span id="count" class="muted"></span></h2>
+          <div class="filters">
+            <select id="fStatus" aria-label="Filter by status"><option value="">All statuses</option></select>
+            <select id="fCategory" aria-label="Filter by category"><option value="">All categories</option></select>
+          </div>
+        </div>
+        <ul id="list" class="list"></ul>
+      </div>
+    </aside>
+
+    <section class="mapwrap">
+      <div id="map" aria-label="Map of complaints"></div>
+      <div class="legend" id="legend"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

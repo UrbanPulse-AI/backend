@@ -22,6 +22,11 @@ changes in the same commit. Browser calls from `localhost:5173` and
 
 ## Where each role starts
 
+Run `mvn spring-boot:run -Dspring-boot.run.profiles=demo` and open
+http://localhost:8080 to see a working reference UI on sample data (no Docker
+needed). Its code is in `src/main/resources/static/app.js` and shows exactly how
+each endpoint and the WebSocket are called.
+
 - **Map dashboard:** `GET /api/complaints` for current state, then subscribe to
   `/topic/complaints` over WebSocket for live updates; `GET /api/complaints/clusters`
   for duplicate groups and `GET /api/complaints/stats` for headline numbers.
