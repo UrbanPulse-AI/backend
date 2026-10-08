@@ -59,7 +59,22 @@ public class Complaint {
     @Column
     private Instant resolvedAt;
 
+    /**
+     * Classifier confidence in [0,1] when the category was inferred from the
+     * description; null when the citizen chose the category themselves.
+     */
+    @Column
+    private Double categoryConfidence;
+
     public Complaint() {
+    }
+
+    public Double getCategoryConfidence() {
+        return categoryConfidence;
+    }
+
+    public void setCategoryConfidence(Double categoryConfidence) {
+        this.categoryConfidence = categoryConfidence;
     }
 
     public Instant getResolvedAt() {

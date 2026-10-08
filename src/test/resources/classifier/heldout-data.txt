@@ -1,0 +1,46 @@
+# Held-out evaluation set: NOT used for training. Different phrasing from
+# src/main/resources/classifier/training-data.txt so accuracy reflects
+# generalisation rather than memorisation.
+# Format: CATEGORY|complaint text
+
+POTHOLE|Huge crater on the road outside the school gate
+POTHOLE|The carriageway is full of holes and cracked tar
+POTHOLE|Sadak mein bahut bada gaddha ho gaya hai
+POTHOLE|Vehicles slow down due to a deep pit on the bridge
+POTHOLE|Road surface worn out, needs resurfacing urgently
+POTHOLE|A pothole near the traffic light is damaging cars
+
+GARBAGE|Rubbish is lying uncollected at the lane end for days
+GARBAGE|The bin near the market is overflowing with waste
+GARBAGE|Kachra gaadi nahi aayi is hafte
+GARBAGE|Foul smelling trash heap next to the ground
+GARBAGE|Waste dumped openly behind the community hall
+GARBAGE|Dustbins are not emptied regularly
+
+WATER_LEAKAGE|Water is leaking from a broken pipe on the roadside
+WATER_LEAKAGE|A main pipeline burst and water is flowing everywhere
+WATER_LEAKAGE|Paani ka pipe leak ho raha hai gali ke mod par
+WATER_LEAKAGE|Tap pipe cracked, water running day and night
+WATER_LEAKAGE|Water supply line leaking near the school wasting a lot of water
+WATER_LEAKAGE|The valve is leaking and the road is wet
+
+STREETLIGHT|Lights on our street are not working at night
+STREETLIGHT|Pole lamp is dark near the bus stop
+STREETLIGHT|Gali ki street light band hai andhera hai
+STREETLIGHT|The lamp post bulb has fused
+STREETLIGHT|Dark stretch of road, lights need repair
+STREETLIGHT|Street light flickering near the market
+
+DRAINAGE|The sewer is blocked and overflowing onto the road
+DRAINAGE|Choked drain causing waterlogging in front of our house
+DRAINAGE|Naali band ho gayi hai paani ruk gaya hai
+DRAINAGE|Open manhole with sewage smell in the lane
+DRAINAGE|Gutter is overflowing with dirty water
+DRAINAGE|Rain water stagnating since the drain is clogged
+
+ILLEGAL_CONSTRUCTION|Unauthorised building work without approval nearby
+ILLEGAL_CONSTRUCTION|Shop owner has encroached the pavement with a permanent structure
+ILLEGAL_CONSTRUCTION|Bina permission ke dukaan ka nirman ho raha hai
+ILLEGAL_CONSTRUCTION|They are adding floors illegally to the house
+ILLEGAL_CONSTRUCTION|Encroachment on public land by building a wall
+ILLEGAL_CONSTRUCTION|Construction violating the approved plan

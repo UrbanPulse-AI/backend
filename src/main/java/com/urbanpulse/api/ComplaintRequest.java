@@ -19,7 +19,7 @@ public class ComplaintRequest {
     @Size(max = 2000, message = "description must be at most 2000 characters")
     private String description;
 
-    @NotNull(message = "category is required")
+    /** Optional: when omitted, the server infers it from the description (or returns 400 if unsure). */
     private Category category;
 
     @NotNull(message = "latitude is required")

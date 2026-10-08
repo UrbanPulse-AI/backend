@@ -1,6 +1,8 @@
 package com.urbanpulse.service;
 
 import com.urbanpulse.api.ComplaintRequest;
+import com.urbanpulse.classifier.CategoryClassifier;
+import com.urbanpulse.classifier.Prediction;
 import com.urbanpulse.classifier.RoutingClassifier;
 import com.urbanpulse.model.Category;
 import com.urbanpulse.model.Complaint;
@@ -22,31 +24,48 @@ public class ComplaintService {
 
     private final ComplaintRepository repository;
     private final RoutingClassifier classifier;
+    private final CategoryClassifier categoryClassifier;
     private final SlaPolicy slaPolicy;
 
-    public ComplaintService(ComplaintRepository repository, RoutingClassifier classifier, SlaPolicy slaPolicy) {
+    public ComplaintService(ComplaintRepository repository, RoutingClassifier classifier,
+                            CategoryClassifier categoryClassifier, SlaPolicy slaPolicy) {
         this.repository = repository;
         this.classifier = classifier;
+        this.categoryClassifier = categoryClassifier;
         this.slaPolicy = slaPolicy;
     }
 
     /**
      * Create and persist a complaint from a client request.
+     * If the citizen chose a category it is used as-is; otherwise the category is
+     * inferred from the description (rejected if the classifier isn't confident).
      * Server sets status (RECEIVED), createdAt, department (via classifier),
      * and slaDeadline (via SlaPolicy, based on category).
      */
     public Complaint create(ComplaintRequest request) {
+        Category category = request.getCategory();
+        Double confidence = null;
+        if (category == null) {
+            Prediction prediction = categoryClassifier.predict(request.getDescription());
+            if (!prediction.isConfident()) {
+                throw new CategoryNotInferredException(prediction);
+            }
+            category = prediction.category();
+            confidence = prediction.confidence();
+        }
+
         Complaint complaint = new Complaint();
         complaint.setDescription(request.getDescription());
-        complaint.setCategory(request.getCategory());
+        complaint.setCategory(category);
+        complaint.setCategoryConfidence(confidence);
         complaint.setLatitude(request.getLatitude());
         complaint.setLongitude(request.getLongitude());
 
         Instant now = Instant.now();
         complaint.setStatus(Status.RECEIVED);
         complaint.setCreatedAt(now);
-        complaint.setDepartment(classifier.routeToDepartment(request.getCategory()));
-        complaint.setSlaDeadline(slaPolicy.deadlineFor(request.getCategory(), now));
+        complaint.setDepartment(classifier.routeToDepartment(category));
+        complaint.setSlaDeadline(slaPolicy.deadlineFor(category, now));
 
         return repository.save(complaint);
     }

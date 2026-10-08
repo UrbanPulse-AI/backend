@@ -1,0 +1,190 @@
+# Seed training set for the complaint category classifier.
+# Format: CATEGORY|complaint text     ('#' lines and blanks are ignored)
+# Hand-written seed data (English + Hinglish). Extend with real, labelled
+# complaints from the dataset workstream to improve accuracy.
+
+POTHOLE|There is a big pothole in the middle of the road near the market
+POTHOLE|Deep potholes on the main road causing accidents for two wheelers
+POTHOLE|Road is badly damaged with craters and cracks near the bus stand
+POTHOLE|Large pit on the highway service lane damaged my tyre
+POTHOLE|Broken road surface with loose gravel and holes outside school
+POTHOLE|Pothole full of water after rain is dangerous for bikes
+POTHOLE|The tar road has come off and there are many potholes
+POTHOLE|Road caved in near the crossing creating a deep hole
+POTHOLE|Speed breaker damaged and road cracked near hospital gate
+POTHOLE|Multiple potholes on the bridge approach road
+POTHOLE|Sadak par bada gaddha hai jisse accident ho raha hai
+POTHOLE|Road mein gadde hi gadde hain please repair karo
+POTHOLE|Sadak tooti hui hai aur bahut gaddhe hain
+POTHOLE|Pothole on the lane outside my house needs filling and resurfacing
+POTHOLE|The road repair was left unfinished leaving an open pit
+POTHOLE|Asphalt peeled off the road creating bumps and holes
+POTHOLE|A sinkhole has opened on the road near the petrol pump
+POTHOLE|Cracks and potholes all over the stretch from the chowk to the railway station
+POTHOLE|Bike skidded because of a hole in the road
+POTHOLE|Patch work needed on the damaged road, potholes everywhere
+POTHOLE|Road ki halat kharab hai bahut bade gaddhe
+POTHOLE|Deep ditch on road not marked, vehicles falling in
+POTHOLE|Uneven road surface with broken tar near the colony entrance
+POTHOLE|Please fill the potholes on the ring road before monsoon
+POTHOLE|Dangerous hole in the road at the traffic signal
+POTHOLE|Road has worn out and is full of craters
+POTHOLE|Gaddha bhar do road par bahut dikkat hai
+POTHOLE|Road edge broken with a big pit near the footpath
+POTHOLE|Potholes near the flyover causing traffic jam
+POTHOLE|The whole street is broken, needs re-carpeting
+
+GARBAGE|Garbage has not been collected for a week and the bin is overflowing
+GARBAGE|Heaps of waste piled up on the street corner stinking badly
+GARBAGE|Dustbin is overflowing with trash near the park
+GARBAGE|Garbage truck did not come to our colony this week
+GARBAGE|People are dumping rubbish in the vacant plot behind my house
+GARBAGE|Kachra utha nahi raha hai kai din se
+GARBAGE|Kooda road ke kinare pada hai bahut badbu aa rahi hai
+GARBAGE|Open dumping of waste near the school causing smell and flies
+GARBAGE|Sanitation workers have not cleared the garbage from our lane
+GARBAGE|Overflowing community bin with plastic waste and food scraps
+GARBAGE|Burning of garbage in the open polluting the area
+GARBAGE|Trash scattered all over the market after the weekly bazaar
+GARBAGE|Dead animal and rotting waste lying near the crossing
+GARBAGE|No door to door waste collection in our sector
+GARBAGE|The garbage dump site next to residential area is a health hazard
+GARBAGE|Please clean the dirty street, litter everywhere
+GARBAGE|Dhalao ghar ke paas kachra jama hai saaf karwao
+GARBAGE|Municipal bin broken and waste spilling onto the road
+GARBAGE|Medical waste thrown in public dustbin near the clinic
+GARBAGE|Garbage piles blocking the lane, mosquitoes breeding
+GARBAGE|Sweeper has not come to clean the street for many days
+GARBAGE|Food waste and rubbish dumped beside the temple
+GARBAGE|Waste collection vehicle skips our street every time
+GARBAGE|Huge heap of household waste on the footpath not lifted
+GARBAGE|Garbage bags left on the roadside for days
+GARBAGE|Smelly garbage near the bus stop attracting stray dogs
+GARBAGE|Kachre ka dher lag gaya hai gali mein
+GARBAGE|Need more dustbins in the market area, people litter on the road
+GARBAGE|Solid waste not segregated and dumped in the open ground
+GARBAGE|Rubbish pile on the street has not been cleaned since the festival
+
+WATER_LEAKAGE|Water pipeline is leaking on the main road wasting thousands of litres
+WATER_LEAKAGE|Burst water main flooding the street
+WATER_LEAKAGE|Tap water supply pipe broken and water is flowing out continuously
+WATER_LEAKAGE|Continuous water leakage from the underground pipe near the chowk
+WATER_LEAKAGE|Paani ki pipeline leak ho rahi hai sadak par paani beh raha hai
+WATER_LEAKAGE|Pipe burst outside my house and there is no water supply in the morning
+WATER_LEAKAGE|Leaking water tank valve near the park wasting water
+WATER_LEAKAGE|Water is gushing out from a broken joint in the supply line
+WATER_LEAKAGE|Contaminated drinking water in taps due to a cracked supply pipe
+WATER_LEAKAGE|Water supply line damaged during digging and leaking since two days
+WATER_LEAKAGE|Public tap is leaking and water is being wasted all day
+WATER_LEAKAGE|Low pressure of water supply because of a leaking pipe
+WATER_LEAKAGE|Pani ka pipe toot gaya hai aur pani barbaad ho raha hai
+WATER_LEAKAGE|Hydrant leaking constantly near the bus stop
+WATER_LEAKAGE|Wet patch on the road suggesting a hidden pipe leak
+WATER_LEAKAGE|Overhead water tank overflowing and wasting water
+WATER_LEAKAGE|Municipal water meter pipe leaking at the corner of our lane
+WATER_LEAKAGE|Fresh water leaking into the street from a damaged main line
+WATER_LEAKAGE|The water connection pipe under the road has burst
+WATER_LEAKAGE|No water in the colony because the main supply pipe is leaking
+WATER_LEAKAGE|Pipe joint leaking near the school gate, water pooling
+WATER_LEAKAGE|Tanki se paani overflow ho raha hai aur pipe leak hai
+WATER_LEAKAGE|Drinking water pipeline cracked and water is being wasted
+WATER_LEAKAGE|Leakage from the water supply valve chamber
+WATER_LEAKAGE|Tap water leaks day and night from the broken standpipe
+WATER_LEAKAGE|Water wastage due to a broken pipeline on the highway side
+WATER_LEAKAGE|Pipeline repair needed, water is leaking onto the footpath
+WATER_LEAKAGE|Fountain-like water spraying from a damaged pipe on the road
+WATER_LEAKAGE|Water supply interrupted due to pipe damage and leakage
+WATER_LEAKAGE|Leaking water connection at the sector crossing
+
+STREETLIGHT|Street light is not working in our lane since a week
+STREETLIGHT|The streetlight pole near the park is dark at night
+STREETLIGHT|Lamp post flickering and going off repeatedly
+STREETLIGHT|Entire road is dark because all street lights are off
+STREETLIGHT|Batti kharab hai gali mein andhera rehta hai
+STREETLIGHT|Street lamp broken and wires hanging from the pole
+STREETLIGHT|Need new street lights on the dark stretch, women feel unsafe
+STREETLIGHT|Streetlight stays on during the day wasting electricity
+STREETLIGHT|Light pole fell down after the storm
+STREETLIGHT|High mast light not working at the chowk
+STREETLIGHT|Street light bulb fused near the temple
+STREETLIGHT|Dark road at night, no lighting near the underpass
+STREETLIGHT|Lights are not switching on at dusk in our sector
+STREETLIGHT|Sodium vapour lamp has stopped glowing on the main road
+STREETLIGHT|Streetlight pole leaning dangerously with exposed electric wires
+STREETLIGHT|Please repair the LED street lights, area becomes very dark
+STREETLIGHT|Khamba ki light kaam nahi kar rahi raat ko andhera hai
+STREETLIGHT|Street lights near the school are off, children walk in darkness
+STREETLIGHT|Several lamp posts are out of order on the highway
+STREETLIGHT|Timer of the street lighting panel is faulty
+STREETLIGHT|Streetlight blinking continuously and disturbing residents
+STREETLIGHT|No street lighting in the new colony roads
+STREETLIGHT|Lamp covers broken and bulbs missing from the poles
+STREETLIGHT|The light at the park entrance is not functioning
+STREETLIGHT|Bijli ke khambe par light band hai poori gali mein andhera
+STREETLIGHT|Street light remains off every night near the bus stop
+STREETLIGHT|Faulty lights on the bridge, accident risk in the dark
+STREETLIGHT|Broken light pole and missing lamp on the service road
+STREETLIGHT|Streetlights are not glowing, thieves active in dark lane
+STREETLIGHT|Replace the old street light with LED, current one is dim
+
+DRAINAGE|The drain is blocked and sewage water is overflowing on the street
+DRAINAGE|Open drain full of silt and stagnant water breeding mosquitoes
+DRAINAGE|Sewer line choked, dirty water coming out of manholes
+DRAINAGE|Waterlogging on the road after rain because storm drain is clogged
+DRAINAGE|Nali jaam ho gayi hai gandha paani sadak par beh raha hai
+DRAINAGE|Manhole cover missing on the road, dangerous open sewer
+DRAINAGE|Sewage overflowing into homes due to blocked sewer
+DRAINAGE|Drainage channel needs desilting before the monsoon
+DRAINAGE|Stagnant dirty water in the nala near the colony smells terrible
+DRAINAGE|Rainwater is not draining and the street is flooded
+DRAINAGE|Broken drain slab and open gutter next to the footpath
+DRAINAGE|Sewer manhole overflowing since morning
+DRAINAGE|Blocked gutter outside the shop, filthy water spreading
+DRAINAGE|Plastic waste is choking the storm drain and causing flooding
+DRAINAGE|Gandi nali ka paani ghar ke saamne jama hai
+DRAINAGE|Underground sewerage line collapsed and sewage is visible on the road
+DRAINAGE|Drain cover broken, children can fall into the open drain
+DRAINAGE|Drainage water entering houses during rain
+DRAINAGE|Sewage backflow in the toilets because the main sewer line is jammed
+DRAINAGE|Water logging near the underpass every monsoon, drains too small
+DRAINAGE|Open sewer flowing on the road near the market
+DRAINAGE|The nullah behind our society is overflowing with sewage
+DRAINAGE|Bad smell from the clogged drain, needs cleaning
+DRAINAGE|Overflowing gutter water mixing on the road
+DRAINAGE|Manhole is overflowing and sewage is flowing in the lane
+DRAINAGE|Drain pipe choked, waterlogging in basement parking
+DRAINAGE|Please clean the drain line regularly, it is always blocked
+DRAINAGE|Naale ka paani overflow ho raha hai gali mein
+DRAINAGE|Black dirty water stagnating in the street due to no drainage
+DRAINAGE|Culvert blocked with mud causing flooding of the road
+
+ILLEGAL_CONSTRUCTION|Illegal construction going on without any building permission in our area
+ILLEGAL_CONSTRUCTION|A new floor is being built unauthorized on a residential building
+ILLEGAL_CONSTRUCTION|Encroachment on the public footpath by a shop extension
+ILLEGAL_CONSTRUCTION|Builder is violating the sanctioned plan and building extra storeys
+ILLEGAL_CONSTRUCTION|Avaidh nirman chal raha hai bina naksha pass karaye
+ILLEGAL_CONSTRUCTION|Unauthorized structure constructed on government land
+ILLEGAL_CONSTRUCTION|Illegal shops built on the road side blocking the pavement
+ILLEGAL_CONSTRUCTION|Construction work is happening at night without permit
+ILLEGAL_CONSTRUCTION|Owner has encroached the park land with a boundary wall
+ILLEGAL_CONSTRUCTION|Commercial building running in a residential zone without approval
+ILLEGAL_CONSTRUCTION|Illegal basement being dug dangerously next to my house
+ILLEGAL_CONSTRUCTION|Unapproved construction in violation of building bylaws
+ILLEGAL_CONSTRUCTION|Encroachment of the road by constructing a temporary shed
+ILLEGAL_CONSTRUCTION|Someone is constructing on the green belt illegally
+ILLEGAL_CONSTRUCTION|Builder has not taken NOC and construction is going on
+ILLEGAL_CONSTRUCTION|Kabza kar ke sarkari zameen par makaan bana liya hai
+ILLEGAL_CONSTRUCTION|Extra balcony and floor added beyond approved map
+ILLEGAL_CONSTRUCTION|Illegal colony being developed on agricultural land without sanction
+ILLEGAL_CONSTRUCTION|Unauthorised commercial construction blocking the fire exit lane
+ILLEGAL_CONSTRUCTION|Illegal wall built encroaching on the public road
+ILLEGAL_CONSTRUCTION|Rooftop floors added illegally on old building posing a collapse risk
+ILLEGAL_CONSTRUCTION|Land grabbing and illegal boundary wall near the pond
+ILLEGAL_CONSTRUCTION|The plot owner is building in setback area against rules
+ILLEGAL_CONSTRUCTION|Encroachment on the service lane by hawkers building permanent stalls
+ILLEGAL_CONSTRUCTION|Demolition notice ignored, illegal building still being constructed
+ILLEGAL_CONSTRUCTION|Illegal tower being erected on a residential rooftop without permission
+ILLEGAL_CONSTRUCTION|Naya floor bina permission ke ban raha hai
+ILLEGAL_CONSTRUCTION|Unauthorized dhaba built on the highway land
+ILLEGAL_CONSTRUCTION|Violation of height limit by the new building under construction
+ILLEGAL_CONSTRUCTION|Building plan sanctioned for two floors but five floors are being built

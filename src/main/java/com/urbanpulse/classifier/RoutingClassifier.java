@@ -4,12 +4,11 @@ import com.urbanpulse.model.Category;
 import org.springframework.stereotype.Component;
 
 /**
- * Routing intent classifier.
- *
- * STUB (skeleton stage): maps a complaint {@link Category} to the responsible
- * municipal department via a hard-coded lookup. This is the seam where the real
- * ML/NLP intent classifier (over free-text complaint descriptions) will plug in
- * later without changing callers.
+ * Department routing: maps a complaint {@link Category} to the responsible
+ * municipal department via a rule table. This is deliberately rule-based
+ * (the category -> department relationship is policy, not something to learn).
+ * The learned part is {@link CategoryClassifier}, which infers the category
+ * from the free-text description when the citizen doesn't pick one.
  */
 @Component
 public class RoutingClassifier {
