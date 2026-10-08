@@ -26,13 +26,16 @@ public class ComplaintService {
     private final RoutingClassifier classifier;
     private final CategoryClassifier categoryClassifier;
     private final SlaPolicy slaPolicy;
+    private final ComplaintEventPublisher events;
 
     public ComplaintService(ComplaintRepository repository, RoutingClassifier classifier,
-                            CategoryClassifier categoryClassifier, SlaPolicy slaPolicy) {
+                            CategoryClassifier categoryClassifier, SlaPolicy slaPolicy,
+                            ComplaintEventPublisher events) {
         this.repository = repository;
         this.classifier = classifier;
         this.categoryClassifier = categoryClassifier;
         this.slaPolicy = slaPolicy;
+        this.events = events;
     }
 
     /**
@@ -67,7 +70,9 @@ public class ComplaintService {
         complaint.setDepartment(classifier.routeToDepartment(category));
         complaint.setSlaDeadline(slaPolicy.deadlineFor(category, now));
 
-        return repository.save(complaint);
+        Complaint saved = repository.save(complaint);
+        events.created(saved);
+        return saved;
     }
 
     public List<Complaint> findAll() {
@@ -113,6 +118,8 @@ public class ComplaintService {
         }
         complaint.setStatus(newStatus);
         complaint.setResolvedAt(newStatus == Status.RESOLVED ? Instant.now() : null);
-        return repository.save(complaint);
+        Complaint saved = repository.save(complaint);
+        events.statusChanged(saved);
+        return saved;
     }
 }
