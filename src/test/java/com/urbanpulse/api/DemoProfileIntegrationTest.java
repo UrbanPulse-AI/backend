@@ -42,6 +42,22 @@ class DemoProfileIntegrationTest {
     }
 
     @Test
+    void seededComplaintsHaveAStatusTrailMatchingTheirStatus() {
+        List<Map<String, Object>> all = rest.exchange("/api/complaints?status=RESOLVED", HttpMethod.GET, null,
+                new ParameterizedTypeReference<List<Map<String, Object>>>() {
+                }).getBody();
+        assertThat(all).isNotEmpty();
+        Number id = (Number) all.get(0).get("id");
+
+        List<Map<String, Object>> rows = rest.exchange("/api/complaints/" + id + "/history", HttpMethod.GET, null,
+                new ParameterizedTypeReference<List<Map<String, Object>>>() {
+                }).getBody();
+
+        assertThat(rows).extracting(r -> r.get("toStatus"))
+                .containsExactly("RECEIVED", "ASSIGNED", "IN_PROGRESS", "RESOLVED");
+    }
+
+    @Test
     void uiIsServedAtRoot() {
         ResponseEntity<String> page = rest.getForEntity("/", String.class);
 

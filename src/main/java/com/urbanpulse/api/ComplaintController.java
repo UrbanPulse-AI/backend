@@ -3,6 +3,7 @@ package com.urbanpulse.api;
 import com.urbanpulse.model.Category;
 import com.urbanpulse.model.Complaint;
 import com.urbanpulse.model.Status;
+import com.urbanpulse.model.StatusHistoryEntry;
 import com.urbanpulse.service.ClusteringService;
 import com.urbanpulse.service.ComplaintService;
 import com.urbanpulse.service.StatsService;
@@ -70,6 +71,12 @@ public class ComplaintController {
     @GetMapping("/{id}")
     public Complaint findById(@PathVariable Long id) {
         return service.findById(id);
+    }
+
+    /** Every status change of a complaint, oldest first (the first entry is the filing itself). */
+    @GetMapping("/{id}/history")
+    public List<StatusHistoryEntry> history(@PathVariable Long id) {
+        return service.history(id);
     }
 
     /** Admin status transition. 404 if the id doesn't exist, 400 if status is missing/invalid. */

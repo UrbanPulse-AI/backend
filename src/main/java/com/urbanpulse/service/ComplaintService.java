@@ -7,10 +7,13 @@ import com.urbanpulse.classifier.RoutingClassifier;
 import com.urbanpulse.model.Category;
 import com.urbanpulse.model.Complaint;
 import com.urbanpulse.model.Status;
+import com.urbanpulse.model.StatusHistoryEntry;
 import com.urbanpulse.repository.ComplaintRepository;
+import com.urbanpulse.repository.StatusHistoryRepository;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.List;
@@ -27,15 +30,20 @@ public class ComplaintService {
     private final CategoryClassifier categoryClassifier;
     private final SlaPolicy slaPolicy;
     private final ComplaintEventPublisher events;
+    private final StatusHistoryRepository historyRepository;
+    private final TransactionTemplate tx;
 
     public ComplaintService(ComplaintRepository repository, RoutingClassifier classifier,
                             CategoryClassifier categoryClassifier, SlaPolicy slaPolicy,
-                            ComplaintEventPublisher events) {
+                            ComplaintEventPublisher events, StatusHistoryRepository historyRepository,
+                            TransactionTemplate tx) {
         this.repository = repository;
         this.classifier = classifier;
         this.categoryClassifier = categoryClassifier;
         this.slaPolicy = slaPolicy;
         this.events = events;
+        this.historyRepository = historyRepository;
+        this.tx = tx;
     }
 
     /**
@@ -70,9 +78,21 @@ public class ComplaintService {
         complaint.setDepartment(classifier.routeToDepartment(category));
         complaint.setSlaDeadline(slaPolicy.deadlineFor(category, now));
 
-        Complaint saved = repository.save(complaint);
+        // Complaint and its first history row commit together; the live event is
+        // sent only after the commit so a subscriber's follow-up GET always finds it.
+        Complaint saved = tx.execute(status -> {
+            Complaint c = repository.save(complaint);
+            historyRepository.save(new StatusHistoryEntry(c.getId(), null, Status.RECEIVED, now, null));
+            return c;
+        });
         events.created(saved);
         return saved;
+    }
+
+    /** The status trail of a complaint, oldest first. 404 if the complaint doesn't exist. */
+    public List<StatusHistoryEntry> history(Long id) {
+        findById(id);
+        return historyRepository.findByComplaintIdOrderByChangedAtAscIdAsc(id);
     }
 
     public List<Complaint> findAll() {
@@ -116,9 +136,15 @@ public class ComplaintService {
         if (!complaint.getStatus().canTransitionTo(newStatus)) {
             throw new InvalidStatusTransitionException(complaint.getStatus(), newStatus);
         }
+        Status previous = complaint.getStatus();
+        Instant now = Instant.now();
         complaint.setStatus(newStatus);
-        complaint.setResolvedAt(newStatus == Status.RESOLVED ? Instant.now() : null);
-        Complaint saved = repository.save(complaint);
+        complaint.setResolvedAt(newStatus == Status.RESOLVED ? now : null);
+        Complaint saved = tx.execute(status -> {
+            Complaint c = repository.save(complaint);
+            historyRepository.save(new StatusHistoryEntry(c.getId(), previous, newStatus, now, null));
+            return c;
+        });
         events.statusChanged(saved);
         return saved;
     }

@@ -4,7 +4,9 @@ import com.urbanpulse.classifier.RoutingClassifier;
 import com.urbanpulse.model.Category;
 import com.urbanpulse.model.Complaint;
 import com.urbanpulse.model.Status;
+import com.urbanpulse.model.StatusHistoryEntry;
 import com.urbanpulse.repository.ComplaintRepository;
+import com.urbanpulse.repository.StatusHistoryRepository;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
@@ -25,11 +27,14 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final ComplaintRepository repository;
     private final RoutingClassifier routing;
     private final SlaPolicy sla;
+    private final StatusHistoryRepository historyRepository;
 
-    public DemoDataSeeder(ComplaintRepository repository, RoutingClassifier routing, SlaPolicy sla) {
+    public DemoDataSeeder(ComplaintRepository repository, RoutingClassifier routing, SlaPolicy sla,
+                          StatusHistoryRepository historyRepository) {
         this.repository = repository;
         this.routing = routing;
         this.sla = sla;
+        this.historyRepository = historyRepository;
     }
 
     @Override
@@ -76,6 +81,22 @@ public class DemoDataSeeder implements ApplicationRunner {
         if (status == Status.RESOLVED && resolvedAfterH != null) {
             c.setResolvedAt(created.plus(Duration.ofHours(resolvedAfterH)));
         }
-        repository.save(c);
+        Complaint saved = repository.save(c);
+        writeHistory(saved, created, resolvedAfterH);
+    }
+
+    /** Walk the lifecycle from RECEIVED up to the complaint's current status, spacing steps out in time. */
+    private void writeHistory(Complaint c, Instant created, Long resolvedAfterH) {
+        Status[] path = {Status.RECEIVED, Status.ASSIGNED, Status.IN_PROGRESS, Status.RESOLVED};
+        int last = c.getStatus().ordinal();
+        Instant at = created;
+        for (int i = 0; i <= last; i++) {
+            if (i > 0) {
+                at = (path[i] == Status.RESOLVED && resolvedAfterH != null)
+                        ? created.plus(Duration.ofHours(resolvedAfterH))
+                        : at.plus(Duration.ofHours(3));
+            }
+            historyRepository.save(new StatusHistoryEntry(c.getId(), i == 0 ? null : path[i - 1], path[i], at, null));
+        }
     }
 }
