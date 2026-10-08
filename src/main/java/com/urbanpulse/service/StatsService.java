@@ -44,6 +44,7 @@ public class StatsService {
         Map<String, Long> byDepartment = new LinkedHashMap<>();
 
         long overdue = 0;
+        long escalated = 0;
         long resolved = 0;
         long resolvedWithinSla = 0;
 
@@ -59,13 +60,18 @@ public class StatsService {
                         && !c.getResolvedAt().isAfter(c.getSlaDeadline())) {
                     resolvedWithinSla++;
                 }
-            } else if (c.getSlaDeadline() != null && c.getSlaDeadline().isBefore(now)) {
-                overdue++;
+            } else {
+                if (c.getSlaDeadline() != null && c.getSlaDeadline().isBefore(now)) {
+                    overdue++;
+                }
+                if (c.getEscalatedAt() != null) {
+                    escalated++;
+                }
             }
         }
 
         Double rate = resolved == 0 ? null : (double) resolvedWithinSla / resolved;
         return new ComplaintStats(all.size(), byStatus, byCategory, byDepartment,
-                overdue, resolved, resolvedWithinSla, rate);
+                overdue, escalated, resolved, resolvedWithinSla, rate);
     }
 }

@@ -31,6 +31,10 @@ public class ComplaintEventPublisher {
         publish(new ComplaintEvent(ComplaintEvent.STATUS_CHANGED, complaint));
     }
 
+    public void escalated(Complaint complaint) {
+        publish(new ComplaintEvent(ComplaintEvent.ESCALATED, complaint));
+    }
+
     private void publish(ComplaintEvent event) {
         try {
             messaging.convertAndSend(WebSocketConfig.COMPLAINTS_TOPIC, event);

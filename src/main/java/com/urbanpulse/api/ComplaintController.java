@@ -6,6 +6,7 @@ import com.urbanpulse.model.Status;
 import com.urbanpulse.model.StatusHistoryEntry;
 import com.urbanpulse.service.ClusteringService;
 import com.urbanpulse.service.ComplaintService;
+import com.urbanpulse.service.EscalationService;
 import com.urbanpulse.service.StatsService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * REST API for municipal complaints.
@@ -31,12 +33,14 @@ public class ComplaintController {
     private final ComplaintService service;
     private final ClusteringService clusteringService;
     private final StatsService statsService;
+    private final EscalationService escalationService;
 
     public ComplaintController(ComplaintService service, ClusteringService clusteringService,
-                               StatsService statsService) {
+                               StatsService statsService, EscalationService escalationService) {
         this.service = service;
         this.clusteringService = clusteringService;
         this.statsService = statsService;
+        this.escalationService = escalationService;
     }
 
     /** Create a complaint. Server sets id, status, department, createdAt. */
@@ -59,6 +63,23 @@ public class ComplaintController {
     @GetMapping("/overdue")
     public List<Complaint> findOverdue() {
         return service.findOverdue();
+    }
+
+    /** Complaints the SLA job has escalated, most recently escalated first. */
+    @GetMapping("/escalated")
+    public List<Complaint> findEscalated() {
+        return service.findEscalated();
+    }
+
+    /**
+     * Run the SLA escalation check now (the scheduler does the same on a timer).
+     * Each overdue, open complaint is escalated once; repeat calls return 0.
+     */
+    @PostMapping("/escalate-overdue")
+    public Map<String, Object> escalateOverdue() {
+        List<Complaint> escalated = escalationService.escalateOverdue();
+        return Map.of("escalated", escalated.size(),
+                "complaintIds", escalated.stream().map(Complaint::getId).toList());
     }
 
     /** Aggregate accountability metrics for the dashboard. */

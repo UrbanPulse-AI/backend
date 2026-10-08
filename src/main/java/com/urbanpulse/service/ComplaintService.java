@@ -119,6 +119,11 @@ public class ComplaintService {
         return repository.findBySlaDeadlineBeforeAndStatusNotOrderBySlaDeadlineAsc(Instant.now(), Status.RESOLVED);
     }
 
+    /** Complaints the SLA job has escalated, most recently escalated first. */
+    public List<Complaint> findEscalated() {
+        return repository.findByEscalatedAtIsNotNullOrderByEscalatedAtDesc();
+    }
+
     public Complaint findById(Long id) {
         return repository.findById(id)
                 .orElseThrow(() -> new ComplaintNotFoundException(id));

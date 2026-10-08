@@ -27,6 +27,8 @@ import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
 import java.lang.reflect.Type;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -134,6 +136,27 @@ class WebSocketIntegrationTest {
         assertThat(event).as("event received within 5s").isNotNull();
         assertThat(event.get("type")).isEqualTo("STATUS_CHANGED");
         assertThat(((Map<String, Object>) event.get("complaint")).get("status")).isEqualTo("ASSIGNED");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void escalatingAnOverdueComplaintPushesAnEscalatedEvent() throws Exception {
+        Map<String, Object> body = Map.of("description", "Overdue streetlight",
+                "category", "STREETLIGHT", "latitude", 30.35, "longitude", 76.36);
+        Complaint created = rest.postForEntity("/api/complaints", body, Complaint.class).getBody();
+        assertThat(received.poll(5, TimeUnit.SECONDS)).isNotNull(); // drain the CREATED event
+
+        Complaint overdue = repository.findById(created.getId()).orElseThrow();
+        overdue.setSlaDeadline(Instant.now().minus(Duration.ofDays(1)));
+        repository.save(overdue);
+        rest.postForObject("/api/complaints/escalate-overdue", null, Map.class);
+        Map<String, Object> event = received.poll(5, TimeUnit.SECONDS);
+
+        assertThat(event).as("event received within 5s").isNotNull();
+        assertThat(event.get("type")).isEqualTo("ESCALATED");
+        Map<String, Object> pushed = (Map<String, Object>) event.get("complaint");
+        assertThat(((Number) pushed.get("id")).longValue()).isEqualTo(created.getId());
+        assertThat(pushed.get("escalatedTo")).isEqualTo("Supervisor, Electrical / Street Lighting");
     }
 
     @Test

@@ -19,4 +19,10 @@ public interface ComplaintRepository extends JpaRepository<Complaint, Long>, Jpa
 
     /** Open complaints whose SLA deadline has passed, most overdue first. */
     List<Complaint> findBySlaDeadlineBeforeAndStatusNotOrderBySlaDeadlineAsc(Instant now, Status excluded);
+
+    /** Open, overdue complaints the SLA job has not escalated yet. */
+    List<Complaint> findBySlaDeadlineBeforeAndStatusNotAndEscalatedAtIsNull(Instant now, Status excluded);
+
+    /** Every escalated complaint, most recently escalated first. */
+    List<Complaint> findByEscalatedAtIsNotNullOrderByEscalatedAtDesc();
 }

@@ -66,7 +66,31 @@ public class Complaint {
     @Column
     private Double categoryConfidence;
 
+    /** When the SLA job escalated this complaint for breaching its deadline; null if never escalated. */
+    @Column
+    private Instant escalatedAt;
+
+    /** Who it was escalated to, e.g. "Supervisor, Public Works Department". */
+    @Column
+    private String escalatedTo;
+
     public Complaint() {
+    }
+
+    public Instant getEscalatedAt() {
+        return escalatedAt;
+    }
+
+    public void setEscalatedAt(Instant escalatedAt) {
+        this.escalatedAt = escalatedAt;
+    }
+
+    public String getEscalatedTo() {
+        return escalatedTo;
+    }
+
+    public void setEscalatedTo(String escalatedTo) {
+        this.escalatedTo = escalatedTo;
     }
 
     public Double getCategoryConfidence() {
