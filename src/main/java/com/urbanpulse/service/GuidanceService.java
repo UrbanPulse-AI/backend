@@ -17,9 +17,10 @@ import java.util.Map;
  * Builds the "where do I go and what do I say" guidance for a complaint from
  * {@code guidance/guidance-data.json}.
  *
- * WORK IN PROGRESS: there is one office per department. The report's design
- * picks the office by the citizen's ward (Ward and Office tables with PostGIS
- * boundaries); that is not built, and the office data is sample placeholder data.
+ * The office is chosen by location: the ward whose boundary contains the
+ * complaint (point-in-polygon), then that department's city-wide office, then a
+ * default office. The ward boundaries and office details shipped in the JSON are
+ * sample placeholder data until real municipal data replaces them.
  */
 @Service
 public class GuidanceService {
@@ -30,8 +31,25 @@ public class GuidanceService {
             DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH).withZone(ZoneId.of("Asia/Kolkata"));
 
     /** Shape of the JSON data file. */
-    record GuidanceData(boolean sampleData, String note, String maintainerNote,
+    record GuidanceData(boolean sampleData, String note, String maintainerNote, List<Ward> wards,
                         Map<String, Guidance.Office> offices, String scriptTemplate, List<String> checklist) {
+    }
+
+    /** A ward: a boundary ring of [latitude, longitude] points and its offices by department. */
+    record Ward(String name, List<double[]> polygon, Map<String, Guidance.Office> offices) {
+
+        boolean contains(double lat, double lon) {
+            boolean inside = false;
+            for (int i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
+                double[] a = polygon.get(i);
+                double[] b = polygon.get(j);
+                if ((a[0] > lat) != (b[0] > lat)
+                        && lon < (b[1] - a[1]) * (lat - a[0]) / (b[0] - a[0]) + a[1]) {
+                    inside = !inside;
+                }
+            }
+            return inside;
+        }
     }
 
     private final GuidanceData data;
@@ -50,12 +68,28 @@ public class GuidanceService {
         }
     }
 
+    /** The ward containing this point, if any. */
+    Ward wardAt(double lat, double lon) {
+        if (data.wards() == null) {
+            return null;
+        }
+        return data.wards().stream().filter(w -> w.polygon() != null && w.polygon().size() >= 3 && w.contains(lat, lon))
+                .findFirst().orElse(null);
+    }
+
     public Guidance forComplaint(Complaint c) {
-        Guidance.Office office = data.offices().getOrDefault(c.getDepartment(), data.offices().get(FALLBACK_OFFICE));
+        Ward ward = wardAt(c.getLatitude(), c.getLongitude());
+        Guidance.Office office = null;
+        if (ward != null && ward.offices() != null) {
+            office = ward.offices().get(c.getDepartment());
+        }
+        if (office == null) {
+            office = data.offices().getOrDefault(c.getDepartment(), data.offices().get(FALLBACK_OFFICE));
+        }
         String trackingId = String.valueOf(c.getId());
         String script = fill(data.scriptTemplate(), c, trackingId);
         List<String> checklist = data.checklist().stream().map(item -> fill(item, c, trackingId)).toList();
-        return new Guidance(c.getId(), c.getDepartment(), office, script, checklist,
+        return new Guidance(c.getId(), c.getDepartment(), ward == null ? null : ward.name(), office, script, checklist,
                 data.sampleData(), data.sampleData() ? data.note() : null);
     }
 

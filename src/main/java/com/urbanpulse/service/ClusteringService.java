@@ -17,22 +17,56 @@ import java.util.stream.Collectors;
  * Groups likely-duplicate complaints by location so the same pothole reported
  * five times shows up as one accountable item instead of five.
  *
- * Implementation note: this runs single-linkage clustering (union-find over a
- * haversine distance threshold) in application code rather than a PostGIS
- * spatial query, since the skeleton doesn't have a live Postgres/PostGIS
- * instance to develop and test against yet. Correct for small complaint
- * volumes; should move to PostGIS ST_ClusterDBSCAN once the app has a real
- * database — same grouping semantics, just pushed down to SQL.
+ * Two engines with the same single-linkage semantics:
+ * <ul>
+ *   <li><b>postgis</b>: {@code ST_ClusterDBSCAN(..., minpoints := 2)} runs inside
+ *       PostgreSQL, partitioned by category (see {@link PostgisClusterQuery}).
+ *       DBSCAN with minpoints 2 links any two points within eps, which is exactly
+ *       single-linkage clustering.</li>
+ *   <li><b>java</b>: union-find over haversine distances in application code, used
+ *       on H2 (tests, demo) and on PostgreSQL without PostGIS.</li>
+ * </ul>
+ * {@code urbanpulse.clustering.engine=auto} (default) picks PostGIS when the
+ * database has the extension installed.
  */
 @Service
 public class ClusteringService {
 
     private final ComplaintRepository repository;
     private final AccessScope scope;
+    private final PostgisClusterQuery postgis;
+    private final String engineSetting;
+    private volatile Boolean usePostgis;
 
-    public ClusteringService(ComplaintRepository repository, AccessScope scope) {
+    public ClusteringService(ComplaintRepository repository, AccessScope scope, PostgisClusterQuery postgis,
+                             @org.springframework.beans.factory.annotation.Value("${urbanpulse.clustering.engine:auto}")
+                             String engineSetting) {
         this.repository = repository;
         this.scope = scope;
+        this.postgis = postgis;
+        this.engineSetting = engineSetting.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!List.of("auto", "postgis", "java").contains(this.engineSetting)) {
+            throw new IllegalStateException("urbanpulse.clustering.engine must be auto, postgis or java");
+        }
+    }
+
+    /** "postgis" or "java": the engine the next request will use. */
+    public String engine() {
+        Boolean decided = usePostgis;
+        if (decided == null) {
+            decided = switch (engineSetting) {
+                case "java" -> false;
+                case "postgis" -> {
+                    if (!postgis.isAvailable()) {
+                        throw new IllegalStateException("urbanpulse.clustering.engine=postgis but the database has no PostGIS");
+                    }
+                    yield true;
+                }
+                default -> postgis.isAvailable();
+            };
+            usePostgis = decided;
+        }
+        return decided ? "postgis" : "java";
     }
 
     /**
@@ -41,6 +75,19 @@ public class ClusteringService {
      * if A and C alone are farther apart than the radius, as long as B bridges them).
      */
     public List<ComplaintCluster> findDuplicateClusters(double radiusMeters) {
+        if (!(radiusMeters > 0) || radiusMeters > 10_000) {
+            throw new IllegalArgumentException("radiusMeters must be greater than 0 and at most 10000");
+        }
+        if ("postgis".equals(engine())) {
+            String department = null;
+            if (scope.isRestricted()) {
+                department = scope.department().orElse(null);
+                if (department == null) {
+                    return List.of();
+                }
+            }
+            return postgis.clusters(radiusMeters, department);
+        }
         List<ComplaintCluster> clusters = new ArrayList<>();
 
         Map<Category, List<Complaint>> byCategory = repository.findAll().stream()
