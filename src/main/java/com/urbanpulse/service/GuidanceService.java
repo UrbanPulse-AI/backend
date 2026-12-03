@@ -78,6 +78,15 @@ public class GuidanceService {
     }
 
     public Guidance forComplaint(Complaint c) {
+        return forComplaint(c, String.valueOf(c.getId()));
+    }
+
+    /**
+     * Same, with {@code trackingRef} as the id quoted in the script and checklist: the
+     * public portal passes the ticket id, which only the citizen holds; the logged-in
+     * API passes the plain complaint id so other citizens never learn a ticket id.
+     */
+    public Guidance forComplaint(Complaint c, String trackingRef) {
         Ward ward = wardAt(c.getLatitude(), c.getLongitude());
         Guidance.Office office = null;
         if (ward != null && ward.offices() != null) {
@@ -86,7 +95,7 @@ public class GuidanceService {
         if (office == null) {
             office = data.offices().getOrDefault(c.getDepartment(), data.offices().get(FALLBACK_OFFICE));
         }
-        String trackingId = String.valueOf(c.getId());
+        String trackingId = trackingRef;
         String script = fill(data.scriptTemplate(), c, trackingId);
         List<String> checklist = data.checklist().stream().map(item -> fill(item, c, trackingId)).toList();
         return new Guidance(c.getId(), c.getDepartment(), ward == null ? null : ward.name(), office, script, checklist,

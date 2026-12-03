@@ -1,6 +1,8 @@
 package com.urbanpulse.api;
 
 import com.urbanpulse.service.ComplaintNotFoundException;
+import com.urbanpulse.service.FeedbackNotAllowedException;
+import com.urbanpulse.service.TicketNotFoundException;
 import com.urbanpulse.service.InvalidStatusTransitionException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -9,6 +11,9 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -24,6 +29,27 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ComplaintNotFoundException.class)
     public ResponseEntity<Map<String, Object>> handleNotFound(ComplaintNotFoundException ex) {
         return error(HttpStatus.NOT_FOUND, ex.getMessage(), null);
+    }
+
+    @ExceptionHandler(TicketNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleTicketNotFound(TicketNotFoundException ex) {
+        return error(HttpStatus.NOT_FOUND, ex.getMessage(), null);
+    }
+
+    /** Feedback before resolution, a second feedback for the same resolution, or too many photos. */
+    @ExceptionHandler(FeedbackNotAllowedException.class)
+    public ResponseEntity<Map<String, Object>> handleFeedbackNotAllowed(FeedbackNotAllowedException ex) {
+        return error(HttpStatus.CONFLICT, ex.getMessage(), null);
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, Object>> handleTooLarge(MaxUploadSizeExceededException ex) {
+        return error(HttpStatus.PAYLOAD_TOO_LARGE, "Photos can be at most 5 MB", null);
+    }
+
+    @ExceptionHandler({MissingServletRequestPartException.class, MultipartException.class})
+    public ResponseEntity<Map<String, Object>> handleBadUpload(Exception ex) {
+        return error(HttpStatus.BAD_REQUEST, "Send the photo as multipart/form-data in a field named \"file\"", null);
     }
 
     /** A logged-in user asked for something outside their role or department. */

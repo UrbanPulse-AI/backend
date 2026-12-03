@@ -43,7 +43,8 @@ public class DemoDataSeeder implements ApplicationRunner {
             return;
         }
         // Three reports of the same pothole (a duplicate cluster) + one far-away pothole.
-        add("Big pothole near the Thapar main gate, bikes are skidding", Category.POTHOLE, 30.3549, 76.3641, Status.IN_PROGRESS, 4, null);
+        add("Big pothole near the Thapar main gate, bikes are skidding", Category.POTHOLE, 30.3549, 76.3641, Status.IN_PROGRESS, 4, null)
+                .ticket("UP-PATHGATE");
         add("Deep hole in the road outside Thapar gate", Category.POTHOLE, 30.3551, 76.3643, Status.RECEIVED, 2, null);
         add("Gaddha on the road near main gate please fix", Category.POTHOLE, 30.3548, 76.3640, Status.RECEIVED, 1, null);
         add("Road caved in near Leela Bhawan chowk", Category.POTHOLE, 30.3330, 76.3980, Status.ASSIGNED, 1, null);
@@ -53,9 +54,12 @@ public class DemoDataSeeder implements ApplicationRunner {
         add("Overflowing dustbin near the bus stand", Category.GARBAGE, 30.3250, 76.4000, Status.RESOLVED, 5, 4 * 24L);
         // Water, lights, drains, construction.
         add("Water pipeline burst on Rajpura road, water flowing on the street", Category.WATER_LEAKAGE, 30.3600, 76.3700, Status.IN_PROGRESS, 3, null);
-        add("Pipe leak near the park wasting water", Category.WATER_LEAKAGE, 30.3450, 76.3800, Status.RESOLVED, 3, 20L);
+        // Fixed ticket ids so the demo can track them and give feedback without filing first.
+        add("Pipe leak near the park wasting water", Category.WATER_LEAKAGE, 30.3450, 76.3800, Status.RESOLVED, 3, 20L)
+                .ticket("UP-WATER234");
         add("Streetlights are off on the whole lane at night", Category.STREETLIGHT, 30.3500, 76.3900, Status.RECEIVED, 2, null);
-        add("Street light pole fell after the storm", Category.STREETLIGHT, 30.3380, 76.3750, Status.RESOLVED, 6, 30L);
+        add("Street light pole fell after the storm", Category.STREETLIGHT, 30.3380, 76.3750, Status.RESOLVED, 6, 30L)
+                .ticket("UP-STREET56");
         add("Sewer overflowing, dirty water on the road near the market", Category.DRAINAGE, 30.3420, 76.3950, Status.IN_PROGRESS, 5, null);
         add("Blocked drain causing waterlogging in front of our house", Category.DRAINAGE, 30.3430, 76.3955, Status.RECEIVED, 1, null);
         add("New floors being built illegally without any permission", Category.ILLEGAL_CONSTRUCTION, 30.3480, 76.3780, Status.ASSIGNED, 8, null);
@@ -66,8 +70,8 @@ public class DemoDataSeeder implements ApplicationRunner {
      * @param ageDays        how long ago the complaint was filed
      * @param resolvedAfterH hours after filing that it was resolved (only for RESOLVED); null otherwise
      */
-    private void add(String description, Category category, double lat, double lon,
-                     Status status, int ageDays, Long resolvedAfterH) {
+    private Seeded add(String description, Category category, double lat, double lon,
+                       Status status, int ageDays, Long resolvedAfterH) {
         Instant created = Instant.now().minus(Duration.ofDays(ageDays));
         Complaint c = new Complaint();
         c.setDescription(description);
@@ -83,6 +87,20 @@ public class DemoDataSeeder implements ApplicationRunner {
         }
         Complaint saved = repository.save(c);
         writeHistory(saved, created, resolvedAfterH);
+        return new Seeded(saved);
+    }
+
+    /** Lets a seeded complaint get a memorable ticket id instead of a random one. */
+    private final class Seeded {
+        private final Complaint complaint;
+
+        Seeded(Complaint complaint) {
+            this.complaint = complaint;
+        }
+
+        void ticket(String ticketId) {
+            repository.updateTicketId(complaint.getId(), ticketId);
+        }
     }
 
     /** Walk the lifecycle from RECEIVED up to the complaint's current status, spacing steps out in time. */

@@ -1,6 +1,8 @@
 package com.urbanpulse.model;
 
+import com.fasterxml.jackson.annotation.JsonGetter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -8,6 +10,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
@@ -27,6 +30,21 @@ public class Complaint {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    /**
+     * Public tracking id the citizen keeps, e.g. "UP-7K3M9QX2". Random rather than
+     * sequential so nobody can walk through other people's tickets.
+     */
+    @Column(length = 16, nullable = false, unique = true, updatable = false)
+    private String ticketId;
+
+    /** 0 = with the department, 1 = Supervisor of the department, 2 = Municipal Commissioner. */
+    @Column(nullable = false)
+    private int escalationLevel;
+
+    /** How many times the citizen reported a "resolved" complaint as not actually solved. */
+    @Column(nullable = false)
+    private int reopenCount;
 
     @Column(columnDefinition = "text", nullable = false)
     private String description;
@@ -85,6 +103,49 @@ public class Complaint {
     private String filedBy;
 
     public Complaint() {
+    }
+
+    @PrePersist
+    void assignTicketId() {
+        if (ticketId == null) {
+            ticketId = TicketIds.next();
+        }
+    }
+
+    @JsonIgnore
+    public String getTicketId() {
+        return ticketId;
+    }
+
+    /**
+     * The ticket id as it appears in JSON: only for whoever may act on it (the filer,
+     * officials, auditors; everyone when login is off). Holding the ticket id is what
+     * lets someone give feedback or add photos, so other citizens never see it.
+     */
+    @JsonGetter("ticketId")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    String ticketIdForJson() {
+        return TicketVisibility.allows(this) ? ticketId : null;
+    }
+
+    public void setTicketId(String ticketId) {
+        this.ticketId = ticketId;
+    }
+
+    public int getEscalationLevel() {
+        return escalationLevel;
+    }
+
+    public void setEscalationLevel(int escalationLevel) {
+        this.escalationLevel = escalationLevel;
+    }
+
+    public int getReopenCount() {
+        return reopenCount;
+    }
+
+    public void setReopenCount(int reopenCount) {
+        this.reopenCount = reopenCount;
     }
 
     public String getFiledBy() {

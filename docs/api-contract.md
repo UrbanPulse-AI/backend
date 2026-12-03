@@ -28,7 +28,18 @@ implemented and covered by tests. Example values are illustrative.
 | GET    | `/api/complaints/stats`           | Dashboard metrics                               |
 | GET    | `/api/complaints/clusters`        | Likely-duplicate groups (for the map)           |
 | GET    | `/api/complaints/mine`            | Complaints the logged-in user filed             |
-| POST   | `/api/classify`                   | Preview the category/department for a text      |
+| GET    | `/api/complaints/{id}/images`     | Photos of a complaint (citizen + department)    |
+| POST   | `/api/complaints/{id}/images`     | Official adds a resolution photo (multipart)    |
+| GET    | `/api/complaints/{id}/feedback`   | Citizen feedback on each resolution             |
+| POST   | `/api/classify`                   | Preview the category/department for a text (public) |
+| GET    | `/api/public/departments`         | Directory: who handles what, SLA, escalation path (public) |
+| POST   | `/api/public/complaints`          | File without login; returns the ticket (public) |
+| GET    | `/api/public/complaints`          | Public map markers, no text or names (public)   |
+| GET    | `/api/public/tickets/{ticketId}`  | Track a complaint by ticket id (public)         |
+| GET    | `/api/public/tickets/{ticketId}/guidance` | Next steps; the script quotes the ticket id (public) |
+| POST   | `/api/public/tickets/{ticketId}/feedback` | Rate the fix; "not solved" reopens + escalates (public) |
+| POST   | `/api/public/tickets/{ticketId}/images`   | Add a photo of the problem (public, multipart) |
+| GET    | `/api/public/images/{name}`       | A photo (public; the name is a random UUID)     |
 | GET    | `/api/auth/config`                | Is login switched on? (public)                  |
 | POST   | `/api/auth/login`                 | Username + password → JWT bearer token          |
 | GET    | `/api/auth/me`                    | Who the current token belongs to                |
@@ -39,6 +50,9 @@ implemented and covered by tests. Example values are illustrative.
 ```json
 {
   "id": 1,
+  "ticketId": "UP-7K3M9QX2",
+  "escalationLevel": 0,
+  "reopenCount": 0,
   "description": "Large pothole near market crossing",
   "category": "POTHOLE",
   "status": "RECEIVED",
@@ -54,9 +68,17 @@ implemented and covered by tests. Example values are illustrative.
 }
 ```
 
-- `escalatedAt` / `escalatedTo`: set once by the SLA escalation job when an open complaint
-  passes its deadline, e.g. `"Supervisor, Public Works Department"`; null otherwise. They
-  stay set after the complaint is resolved (it records that it was escalated).
+- `ticketId`: the citizen's public tracking id, `UP-` + 8 random characters without
+  look-alikes (no 0/O, 1/I/L, U). Holding it lets anyone track the complaint, add photos
+  and give feedback, so it is only included for the citizen who filed it, officials,
+  auditors, and everyone when login is off; other citizens and the city-wide live topic
+  never get it. Complaints that existed before V4 got `UP-` + their zero-padded id.
+- `escalationLevel`: 0 = with the department, 1 = the department's Supervisor,
+  2 = Municipal Commissioner (see "Escalation ladder" below). `reopenCount`: how many times
+  the citizen said a resolved complaint was not solved.
+- `escalatedAt` / `escalatedTo`: when and to whom it was last escalated, e.g.
+  `"Supervisor, Public Works Department"`; null if never. They stay set after the
+  complaint is resolved (it records that it was escalated).
 - `category`: `POTHOLE` | `GARBAGE` | `WATER_LEAKAGE` | `STREETLIGHT` | `DRAINAGE` | `ILLEGAL_CONSTRUCTION`
 - `status`: `RECEIVED` | `ASSIGNED` | `IN_PROGRESS` | `RESOLVED`
 - `department`, `slaDeadline`, `createdAt`, `status` are set by the server.
@@ -240,19 +262,34 @@ placeholders: show the `note` to the user. The office is the one for the complai
 department in the ward whose boundary contains the complaint; outside every known ward it
 is the department's city-wide office (and `ward` is null). **404** for an unknown id.
 
+## Escalation ladder
+
+| Level | Who answers for it | How it gets there |
+| --- | --- | --- |
+| 0 | The routed department | Complaint filed; SLA by category |
+| 1 | Supervisor, *department* | SLA deadline missed (SLA job), or the citizen says the "resolved" problem is not solved |
+| 2 | Municipal Commissioner | Still open one more full SLA window after reaching the Supervisor, or the citizen rejects a resolution a second time |
+
+When the citizen says "not solved", the complaint goes back to `IN_PROGRESS`, gets a fresh
+SLA deadline (`now` + the category's window), `reopenCount` goes up, and the history row's
+`changedBy` is `citizen-feedback`. `GET /api/public/departments` publishes this ladder per
+department, built from the same rules the backend enforces.
+
 ## POST /api/complaints/escalate-overdue
 
 Runs the SLA escalation check immediately. The same check runs
 automatically on a timer (every 60 s by default). Every open complaint past its deadline
-that has not been escalated yet is escalated once (`escalatedAt` and `escalatedTo` are
-set and an `ESCALATED` event is published); calling it again returns 0.
+that has not been escalated yet goes to level 1, and every level-1 complaint still open one
+SLA window after that goes to level 2 (`escalatedAt`, `escalatedTo` and `escalationLevel` are
+set and an `ESCALATED` event is published); each step happens once, so calling it again
+returns 0.
 
 **200 OK**: `{ "escalated": 2, "complaintIds": [4, 9] }`
 
 Each complaint is claimed with a conditional database update, so it is escalated (and
 notified) exactly once even when several backend instances run the job. Every escalation is
 logged and, when `ESCALATION_WEBHOOK_URL` is set, POSTed there as JSON
-(`{event, complaintId, category, department, escalatedTo, slaDeadline, escalatedAt, text}`)
+(`{event, complaintId, category, department, escalatedTo, escalationLevel, reopenCount, reason, slaDeadline, escalatedAt, text}`)
 for an SMS/WhatsApp gateway, chat webhook or e-mail relay.
 
 ## GET /api/complaints/escalated
@@ -383,6 +420,97 @@ their own department's topic (any other SUBSCRIBE closes the session).
 
 ---
 
+## Public portal API (no login)
+
+These work for anyone, logged in or not, even with login on. The ticket id is the
+citizen's proof of filing, like a courier receipt.
+
+### POST /api/public/complaints
+
+Same body and rules as `POST /api/complaints` (category optional). If a valid token is
+sent, the complaint is also recorded as that user's (`/mine`). **201** with a ticket view:
+
+```json
+{
+  "ticketId": "UP-7K3M9QX2",
+  "category": "POTHOLE",
+  "description": "Huge pothole on the main road",
+  "department": "Public Works Department",
+  "status": "RECEIVED",
+  "latitude": 30.35, "longitude": 76.36,
+  "createdAt": "...", "slaDeadline": "...", "resolvedAt": null,
+  "overdue": false,
+  "escalationLevel": 0,
+  "responsible": "Public Works Department",
+  "escalatedAt": null,
+  "reopenCount": 0,
+  "feedbackOpen": false,
+  "timeline": [{ "fromStatus": null, "toStatus": "RECEIVED", "at": "...", "by": "Citizen" }],
+  "images": [],
+  "feedback": [],
+  "ladder": [
+    { "level": 0, "holder": "Public Works Department", "trigger": "Complaint filed; must be resolved within 3 days" },
+    { "level": 1, "holder": "Supervisor, Public Works Department", "trigger": "..." },
+    { "level": 2, "holder": "Municipal Commissioner", "trigger": "..." }
+  ]
+}
+```
+
+`responsible` is who answers for the complaint right now. Timeline `by` is `Citizen`,
+`Department` or `Citizen feedback`; official usernames are never shown.
+
+### GET /api/public/tickets/{ticketId}
+
+The same view. Case, spaces and the `UP-` prefix are forgiven (`7k3m9qx2` works).
+Unknown or malformed → **404**.
+
+### GET /api/public/tickets/{ticketId}/guidance
+
+Same shape as `GET /api/complaints/{id}/guidance`, but the script and checklist quote the
+ticket id instead of the internal complaint id.
+
+### POST /api/public/tickets/{ticketId}/feedback
+
+`{ "rating": 1-5, "resolved": true|false, "comment": "optional, max 1000" }` → **200** with
+the updated ticket view. Only while the complaint is `RESOLVED` and once per resolution
+(`feedbackOpen` says whether it is accepted now); otherwise **409**. `resolved: false`
+reopens and escalates it (see "Escalation ladder").
+
+### POST /api/public/tickets/{ticketId}/images and POST /api/complaints/{id}/images
+
+`multipart/form-data` with the photo in a field named `file`. JPEG, PNG or WebP, checked
+from the file's bytes (a renamed script is rejected with **400**); at most 5 MB (**413**)
+and 5 photos per complaint (**409**). The public one adds a `REPORT` photo; the
+`/api/complaints/{id}/images` one is for officials of the owning department and adds a
+`RESOLUTION` photo by default (`?kind=REPORT` to override). **201**:
+
+```json
+{ "id": 3, "kind": "RESOLUTION", "contentType": "image/png", "sizeBytes": 48211,
+  "uploadedAt": "...", "url": "/api/public/images/5f0c...e2.png" }
+```
+
+Photos are stored on disk under `urbanpulse.uploads.dir` (`UPLOADS_DIR`, default
+`./uploads`) with a random name; `url` serves them without login.
+
+### GET /api/public/departments
+
+```json
+[{
+  "name": "Public Works Department",
+  "handles": [
+    { "category": "POTHOLE", "slaHours": 72, "sla": "3 days" },
+    { "category": "DRAINAGE", "slaHours": 72, "sla": "3 days" }
+  ],
+  "escalation": [ { "level": 0, "holder": "...", "trigger": "..." }, "..." ]
+}]
+```
+
+### GET /api/public/complaints
+
+The newest 500 complaints as map markers:
+`{id, category, status, department, latitude, longitude, createdAt, overdue}`; no description,
+filer or ticket id.
+
 ## Login and roles
 
 Off by default. Set `urbanpulse.security.enabled=true` to turn it on; the `secure`
@@ -415,17 +543,23 @@ HTTP Basic (`Authorization: Basic ...`) is still accepted for scripts and tests.
 | Role | May do |
 | --- | --- |
 | `CITIZEN` | File complaints, preview classification, read complaints, their history and guidance, list their own (`/mine`) |
-| `OFFICIAL` | Everything a citizen can, plus change status, run the escalation check and read stats, overdue, escalated and clusters; **only for their own department** |
+| `OFFICIAL` | Everything a citizen can, plus change status, add resolution photos, run the escalation check and read stats, overdue, escalated and clusters; **only for their own department** |
 | `AUDITOR` | Read everything across all departments, including stats; cannot change anything |
 
 An official's list, get-by-id, history, guidance, stats, overdue, escalated and clusters cover
 only their own department; asking for another department's complaint returns `403`, and
 `?department=` cannot widen the view. Anonymous callers get `401` except for the bundled UI
-page, `/api/auth/config`, `/api/auth/login` and the WebSocket handshake (the STOMP CONNECT is
+page, `/api/auth/config`, `/api/auth/login`, `/api/public/**`, `POST /api/classify` and the
+WebSocket handshake (the STOMP CONNECT is
 checked instead). Filings and status changes record the username in the history (`changedBy`).
 
 Known limits: users are defined in configuration (no self-registration or password reset);
-citizens can read every complaint, by design, because the city map is public.
+citizens can read every complaint, by design, because the city map is public (but not other
+people's ticket ids). The public endpoints have no rate limiting yet.
+
+Demo accounts in the `secure` profile: `citizen`, one official per department
+(`pwd.official`, `sanitation.official`, `water.official`, `electrical.official`,
+`planning.official`), `auditor`, and `commissioner` (read-only across all departments).
 
 ## Not built
 
