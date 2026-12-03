@@ -149,7 +149,7 @@ Honest snapshot of where the backend is.
 - CORS for local frontend dev servers
 - Demo mode (`demo` profile): sample data on an in-memory DB plus a bundled
   map/form/admin UI
-- Production frontend in a separate repo (React + TypeScript): citizen report
+- Production frontend in [UrbanPulse-AI/web](https://github.com/UrbanPulse-AI/web) (React + TypeScript): citizen report
   form and map, official/auditor dashboard, login, live updates
 - docker-compose Postgres/PostGIS, GitHub Actions CI, 102 automated tests
   (2 of them need Docker for the real PostGIS image and are skipped without it)
