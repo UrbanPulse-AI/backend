@@ -11,6 +11,8 @@ import com.urbanpulse.model.StatusHistoryEntry;
 import com.urbanpulse.repository.ComplaintRepository;
 import com.urbanpulse.repository.StatusHistoryRepository;
 import com.urbanpulse.security.AccessScope;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
@@ -26,6 +28,9 @@ import java.util.List;
  */
 @Service
 public class ComplaintService {
+
+    public static final int MAX_PAGE_SIZE = 100;
+    private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"));
 
     private final ComplaintRepository repository;
     private final RoutingClassifier classifier;
@@ -75,6 +80,7 @@ public class ComplaintService {
         complaint.setCategoryConfidence(confidence);
         complaint.setLatitude(request.getLatitude());
         complaint.setLongitude(request.getLongitude());
+        complaint.setFiledBy(scope.username());
 
         Instant now = Instant.now();
         complaint.setStatus(Status.RECEIVED);
@@ -109,11 +115,42 @@ public class ComplaintService {
      * A logged-in OFFICIAL always gets only their own department, whatever they ask for.
      */
     public List<Complaint> search(Status status, Category category, String department) {
+        Specification<Complaint> spec = filters(status, category, department);
+        return spec == null ? List.of() : repository.findAll(spec, NEWEST_FIRST);
+    }
+
+    /** Same as {@link #search} but one page at a time (page is 0-based, size 1..100). */
+    public Page<Complaint> searchPage(Status status, Category category, String department, int page, int size) {
+        if (page < 0) {
+            throw new IllegalArgumentException("page must be 0 or more");
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new IllegalArgumentException("size must be between 1 and " + MAX_PAGE_SIZE);
+        }
+        PageRequest request = PageRequest.of(page, size, NEWEST_FIRST);
+        Specification<Complaint> spec = filters(status, category, department);
+        return spec == null ? Page.empty(request) : repository.findAll(spec, request);
+    }
+
+    /** Complaints filed by the logged-in user, newest first; empty when nobody is logged in. */
+    public List<Complaint> mine() {
+        String user = scope.username();
+        if (user == null) {
+            return List.of();
+        }
+        return repository.findByFiledByOrderByCreatedAtDesc(user);
+    }
+
+    /**
+     * Builds the filter. A logged-in OFFICIAL always gets only their own department,
+     * whatever they ask for; returns null when such a caller has no known department
+     * (fail closed: they see nothing).
+     */
+    private Specification<Complaint> filters(Status status, Category category, String department) {
         if (scope.isRestricted()) {
-            // Fail closed: a restricted caller with no known department sees nothing.
             department = scope.department().orElse(null);
             if (department == null) {
-                return List.of();
+                return null;
             }
         }
         Specification<Complaint> spec = Specification.where(null);
@@ -127,7 +164,7 @@ public class ComplaintService {
             String dept = department;
             spec = spec.and((root, q, cb) -> cb.equal(root.get("department"), dept));
         }
-        return repository.findAll(spec, Sort.by(Sort.Direction.DESC, "createdAt"));
+        return spec;
     }
 
     /** Open complaints already past their SLA deadline, most overdue first. */

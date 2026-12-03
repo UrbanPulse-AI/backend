@@ -32,8 +32,8 @@ overdue and compliance metrics so delays are visible).
             |
             v
    +------------------+   groups same-category reports within a radius
-   |   Clustering     |   (haversine + union-find in app code; PostGIS
-   +--------+---------+   ST_ClusterDBSCAN planned)                     [built, interim]
+   |   Clustering     |   (PostGIS ST_ClusterDBSCAN; Java union-find
+   +--------+---------+   fallback on H2 / plain Postgres)              [built]
             |
             v
    +------------------+   complaints, status, SLA deadlines, resolvedAt
@@ -43,9 +43,10 @@ overdue and compliance metrics so delays are visible).
 
 ## Tech stack
 
-- Java 17, Spring Boot 3.3 (web, data-jpa, validation, websocket)
-- PostgreSQL 16 + PostGIS 3.4 (docker-compose)
-- Maven, JUnit 5; integration tests on in-memory H2 plus one on real embedded PostgreSQL
+- Java 17, Spring Boot 3.3 (web, data-jpa, validation, websocket, security, OAuth2 resource server for JWT)
+- PostgreSQL 16 + PostGIS 3.4 (docker-compose), Flyway migrations
+- Maven, JUnit 5; integration tests on in-memory H2, on real embedded PostgreSQL,
+  and on the real PostGIS image via Testcontainers
 - GitHub Actions CI (`mvn test` on every push)
 
 ## Run locally
@@ -114,36 +115,44 @@ Honest snapshot of where the backend is.
 
 **Built and tested**
 - Complaint API: create, list (filter by status/category/department, newest
-  first), get by id, status updates; input validation with per-field errors
+  first, optional `page`/`size` pagination), get by id, status updates; input
+  validation with per-field errors
 - Category classifier: Naive Bayes over the description (English + Hinglish);
   `category` is optional on create and inferred when omitted, rejected with a
   400 if the model isn't confident; `POST /api/classify` previews a suggestion
 - Department routing (rule table) and SLA deadline per category
 - Enforced status lifecycle (RECEIVED -> ASSIGNED -> IN_PROGRESS -> RESOLVED,
-  plus reassign/reopen) with `resolvedAt` tracking
-- Accountability: `GET /overdue` (open complaints past SLA) and `GET /stats`
-  (counts, overdue, SLA compliance rate)
-- Duplicate clustering: `GET /clusters` (haversine + union-find in app code)
-- Live WebSocket (STOMP) events on create / status change
+  plus reassign/reopen) with `resolvedAt` tracking, and a `status_history`
+  audit trail (`GET /{id}/history`) with a real foreign key to the complaint
+- Accountability: `GET /overdue`, `GET /escalated` and `GET /stats`
+  (counts, overdue, escalated, SLA compliance rate)
+- Duplicate clustering: `GET /clusters`. On PostGIS it runs as
+  `ST_ClusterDBSCAN` in the database; on H2 or plain PostgreSQL it falls back
+  to haversine + union-find in Java (same results; `urbanpulse.clustering.engine`)
+- SLA escalation: a scheduled job escalates open complaints past their deadline
+  exactly once, even with several backend instances (each complaint is claimed
+  with a conditional UPDATE), pushes an `ESCALATED` event, logs it and, when
+  `ESCALATION_WEBHOOK_URL` is set, POSTs it to a webhook (SMS/WhatsApp gateway,
+  chat, e-mail relay); `POST /escalate-overdue` runs it on demand
+- Guidance: `GET /{id}/guidance` picks the office by the ward that contains the
+  complaint (point-in-polygon), then the department office, then a default, and
+  fills a ready-made script and checklist
+- Login and roles (CITIZEN, OFFICIAL, AUDITOR): `POST /api/auth/login` issues a
+  JWT (HTTP Basic also works). Officials see and act on their own department
+  only; complaints record who filed them (never exposed in JSON) and citizens
+  list their own with `GET /api/complaints/mine`
+- Live WebSocket (STOMP) events on create / status change / escalation, on a
+  city-wide topic and a per-department topic; with login on, the CONNECT frame
+  needs a token and officials may only subscribe to their own department
+- Database schema managed by Flyway migrations (`db/migration`), PostGIS
+  enabled automatically when the server has it
 - CORS for local frontend dev servers
 - Demo mode (`demo` profile): sample data on an in-memory DB plus a bundled
-  map/form/admin UI, checked in a browser (form submit, live classifier hint,
-  status buttons, WebSocket toast, mobile width)
-- docker-compose Postgres/PostGIS, GitHub Actions CI, 78 automated tests
-
-**Work in progress (working and tested, but deliberately limited)**
-- Status history: a `status_history` table written with every change;
-  `GET /api/complaints/{id}/history`. Not yet a foreign key to the complaint.
-- SLA escalation: a scheduled job escalates open complaints past their deadline
-  once (records `escalatedAt`/`escalatedTo`, pushes an `ESCALATED` event);
-  `POST /escalate-overdue` runs it on demand. It polls the database; it is not
-  the Kafka design from the report, assumes one backend instance, and notifies nobody.
-- Guidance: `GET /api/complaints/{id}/guidance` returns the office, a ready-made
-  script and a checklist from `guidance/guidance-data.json`. The offices are
-  placeholder SAMPLE DATA, one per department, not chosen by ward.
-- Login and roles (CITIZEN, OFFICIAL, AUDITOR) with an official limited to their
-  own department. Off by default; turn on with the `secure` profile, which uses
-  throwaway demo accounts. HTTP Basic only, in-memory users, no login page.
+  map/form/admin UI
+- Production frontend in [UrbanPulse-AI/web](https://github.com/UrbanPulse-AI/web) (React + TypeScript): citizen report
+  form and map, official/auditor dashboard, login, live updates
+- docker-compose Postgres/PostGIS, GitHub Actions CI, 102 automated tests
+  (2 of them need Docker for the real PostGIS image and are skipped without it)
 
 **Known limitations (read before demoing)**
 - **Classifier accuracy is unproven.** It scores 36/36 on a small held-out set,
@@ -151,28 +160,32 @@ Honest snapshot of where the backend is.
   by hand in one style, so that number is optimistic. Real accuracy needs real
   labelled complaints (see "Improving the classifier" below). It assigns one
   category per report, so complaints that span two issues get one best guess.
-- **No PostGIS usage yet.** The database image includes PostGIS, but clustering
-  runs in application code (O(n^2) per category, fine for a pilot).
 - **Login is off by default**, so with default settings anyone can call the
-  status-change endpoint. When it is on, citizens can still read any complaint by
-  id (complaints have no owner yet) and the live WebSocket feed is not
-  department-scoped. Do not expose the backend publicly yet.
-- Tested against PostgreSQL 14 (embedded), not the PostGIS 16 image in
-  docker-compose. Schema is auto-created by Hibernate (`ddl-auto=update`);
-  production would need Flyway/Liquibase migrations.
-- No pagination on the list endpoint; WebSocket uses an in-memory broker, so it
-  assumes a single backend instance.
+  status-change endpoint. Turn it on (`urbanpulse.security.enabled=true`, real
+  users and a `JWT_SECRET`) before exposing the backend. Users come from
+  configuration; there is no self-registration or password reset.
+- The **ward boundaries and office details are sample data** (four rough zones
+  over Patiala). Replace `guidance/guidance-data.json` with real municipal data.
+- The bundled demo UI (`/`) does not have a login screen; with the `secure`
+  profile use the React frontend.
+- The live feed uses Spring's in-memory broker: with several backend instances,
+  a client only sees events from the instance it is connected to (escalation
+  itself is safe across instances). A shared broker (RabbitMQ/Redis relay) would
+  fix that.
+- Not built from the original report design: Kafka event streaming, a Redis
+  cache for stats, and an LLM baseline to benchmark the classifier.
 
-**Planned**
-- Move clustering to PostGIS `ST_ClusterDBSCAN` and verify on the real image
-- Finish the work-in-progress items: token login and citizen-owned complaints,
-  ward-based office lookup, real office data, notifications on escalation
-- The report's event-driven design (Kafka consumer for SLA events, Redis cache)
-  and an LLM baseline to benchmark the classifier
-- Pagination, DB migrations
-- Production frontends: complaint form + admin UI, map dashboard (teammates;
-  the bundled demo UI can serve as a reference)
-- Real labelled dataset to measure and improve the classifier (teammate)
+### Testing against real PostGIS
+
+`PostgisClusteringIntegrationTest` starts the `postgis/postgis:16-3.4` image with
+Testcontainers. It runs automatically when Docker is available (GitHub Actions
+has it). With Colima instead of Docker Desktop:
+
+```bash
+export DOCKER_HOST=unix://$HOME/.colima/default/docker.sock
+export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
+mvn test
+```
 
 ## Improving the classifier
 

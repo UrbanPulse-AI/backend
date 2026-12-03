@@ -15,6 +15,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 
 import java.io.IOException;
@@ -23,7 +24,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Role-based access: CITIZEN, OFFICIAL, AUDITOR, with HTTP Basic login.
+ * Role-based access: CITIZEN, OFFICIAL, AUDITOR, with JWT bearer tokens
+ * ({@code POST /api/auth/login}) or HTTP Basic.
  *
  * Off by default ({@code urbanpulse.security.enabled=false}): every request is
  * allowed. When on:
@@ -36,11 +38,13 @@ import java.util.Map;
  *       (enforced in the service layer via {@link AccessScope}).</li>
  * </ul>
  *
- * WORK IN PROGRESS, known gaps: users come from configuration and live in memory;
- * browsers cannot send Basic credentials on a WebSocket, and the live feed is
- * not department-scoped, so treat /ws as readable by any logged-in user; CSRF
- * protection is off because the API is stateless Basic-auth (do not add cookie
- * sessions without turning it back on); there is no rate limiting.
+ * The WebSocket handshake at /ws is open, but the STOMP CONNECT frame must carry
+ * a bearer token and an OFFICIAL may only subscribe to their own department's
+ * topic (see {@link StompAuthChannelInterceptor}).
+ *
+ * Known limits: users come from configuration (no self-registration); CSRF
+ * protection is off because the API is stateless token/Basic auth (do not add
+ * cookie sessions without turning it back on); there is no rate limiting.
  */
 @Configuration
 @EnableConfigurationProperties(UrbanPulseSecurityProperties.class)
@@ -57,8 +61,14 @@ public class SecurityConfig {
     }
 
     @Bean
+    JwtUserAuthenticationConverter jwtUserAuthenticationConverter(UserDetailsService users) {
+        return new JwtUserAuthenticationConverter(users);
+    }
+
+    @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, UrbanPulseSecurityProperties props,
-                                            ObjectMapper mapper) throws Exception {
+                                            ObjectMapper mapper, JwtTokenService tokens,
+                                            JwtUserAuthenticationConverter jwtConverter) throws Exception {
         http.csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
@@ -68,15 +78,25 @@ public class SecurityConfig {
             return http.build();
         }
 
-        http.httpBasic(b -> b.authenticationEntryPoint((req, res, ex) -> {
-                    res.setHeader("WWW-Authenticate", "Basic realm=\"UrbanPulse\"");
-                    writeJson(res, mapper, HttpStatus.UNAUTHORIZED, "Authentication required");
-                }))
-                .exceptionHandling(e -> e.accessDeniedHandler((req, res, ex) ->
-                        writeJson(res, mapper, HttpStatus.FORBIDDEN, "You do not have access to this resource")))
+        AuthenticationEntryPoint unauthorized = (req, res, ex) -> {
+            res.setHeader("WWW-Authenticate", "Basic realm=\"UrbanPulse\", Bearer realm=\"UrbanPulse\"");
+            writeJson(res, mapper, HttpStatus.UNAUTHORIZED, "Authentication required");
+        };
+        http.httpBasic(b -> b.authenticationEntryPoint(unauthorized))
+                .oauth2ResourceServer(o -> o
+                        .authenticationEntryPoint(unauthorized)
+                        .jwt(j -> j.decoder(tokens.decoder()).jwtAuthenticationConverter(jwtConverter)))
+                .exceptionHandling(e -> e
+                        .authenticationEntryPoint(unauthorized)
+                        .accessDeniedHandler((req, res, ex) ->
+                                writeJson(res, mapper, HttpStatus.FORBIDDEN, "You do not have access to this resource")))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/", "/index.html", "/app.js", "/style.css", "/favicon.ico", "/error").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/config").permitAll()
+                        // Handshake only: the STOMP CONNECT frame is authenticated by StompAuthChannelInterceptor.
+                        .requestMatchers("/ws", "/ws/**").permitAll()
                         .requestMatchers(HttpMethod.PATCH, "/api/complaints/*/status").hasRole("OFFICIAL")
                         .requestMatchers(HttpMethod.POST, "/api/complaints/escalate-overdue").hasRole("OFFICIAL")
                         .requestMatchers(HttpMethod.GET, "/api/complaints/stats", "/api/complaints/overdue",

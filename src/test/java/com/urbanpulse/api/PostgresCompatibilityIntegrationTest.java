@@ -27,7 +27,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * instead of H2, using the production datasource settings. Catches SQL/DDL that
  * H2's PostgreSQL mode tolerates but Postgres rejects.
  *
- * Note: this is plain PostgreSQL, not PostGIS (the app doesn't use spatial SQL yet).
+ * The schema comes from the Flyway migrations, exactly as in production. This is
+ * plain PostgreSQL without PostGIS, so it also proves the migrations skip PostGIS
+ * cleanly and clustering falls back to the Java engine
+ * (PostgisClusteringIntegrationTest covers the PostGIS path).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class PostgresCompatibilityIntegrationTest {

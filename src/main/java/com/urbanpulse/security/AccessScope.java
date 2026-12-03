@@ -18,8 +18,9 @@ import java.util.Optional;
  * Fails closed: an OFFICIAL whose department cannot be determined is allowed
  * to see nothing, rather than everything.
  *
- * WORK IN PROGRESS: citizens are not limited to their own complaints because
- * complaints do not record an owner yet.
+ * Citizens may read every complaint (the city map is public by design), but
+ * {@link Complaint#getFiledBy()} is never serialised, and only the filer sees a
+ * complaint in {@code GET /api/complaints/mine}.
  */
 @Component
 public class AccessScope {
@@ -28,6 +29,12 @@ public class AccessScope {
     public String username() {
         Authentication auth = current();
         return auth == null ? null : auth.getName();
+    }
+
+    /** True when the caller is logged in with this role (CITIZEN, OFFICIAL or AUDITOR). */
+    public boolean hasRole(String role) {
+        Authentication auth = current();
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_" + role));
     }
 
     /** True when the caller is an authenticated OFFICIAL, who may see only one department. */

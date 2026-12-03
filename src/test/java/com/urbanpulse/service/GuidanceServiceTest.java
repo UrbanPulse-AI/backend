@@ -67,4 +67,32 @@ class GuidanceServiceTest {
         // The note is shown to citizens, so it must not carry developer instructions.
         assertThat(g.note()).doesNotContain("RoutingClassifier").doesNotContain("Replace");
     }
+
+    @Test
+    void theOfficeComesFromTheWardThatContainsTheComplaint() {
+        Complaint north = complaint(Category.POTHOLE, "Public Works Department"); // 30.354, 76.366: Zone A
+        Complaint south = complaint(Category.POTHOLE, "Public Works Department");
+        south.setLatitude(30.325);
+        south.setLongitude(76.400); // Zone D (near the bus stand)
+
+        Guidance a = service.forComplaint(north);
+        Guidance d = service.forComplaint(south);
+
+        assertThat(a.ward()).contains("Zone A");
+        assertThat(a.office().name()).contains("Zone A");
+        assertThat(d.ward()).contains("Zone D");
+        assertThat(d.office().name()).contains("Zone D");
+    }
+
+    @Test
+    void outsideEveryWardFallsBackToTheDepartmentOffice() {
+        Complaint far = complaint(Category.POTHOLE, "Public Works Department");
+        far.setLatitude(28.61);
+        far.setLongitude(77.21);
+
+        Guidance g = service.forComplaint(far);
+
+        assertThat(g.ward()).isNull();
+        assertThat(g.office().name()).contains("Public Works Department").doesNotContain("Zone");
+    }
 }

@@ -8,9 +8,9 @@ implemented and covered by tests. Example values are illustrative.
 - CORS: browser calls to `/api/**` are allowed from `http://localhost:5173` and
   `http://localhost:3000` by default. For another origin, set the
   `CORS_ALLOWED_ORIGINS` env var (comma-separated) before starting the backend.
-- Login and roles exist but are **off by default** (work in progress). With the default
-  settings every endpoint is open, **including PATCH status**; do not expose the backend
-  publicly like that. See "Login and roles" below.
+- Login and roles are **off by default**. With the default settings every endpoint is
+  open, **including PATCH status**; do not expose the backend publicly like that. See
+  "Login and roles" below.
 
 ## Endpoint summary
 
@@ -27,8 +27,12 @@ implemented and covered by tests. Example values are illustrative.
 | POST   | `/api/complaints/escalate-overdue`| Run the SLA escalation check now                |
 | GET    | `/api/complaints/stats`           | Dashboard metrics                               |
 | GET    | `/api/complaints/clusters`        | Likely-duplicate groups (for the map)           |
+| GET    | `/api/complaints/mine`            | Complaints the logged-in user filed             |
 | POST   | `/api/classify`                   | Preview the category/department for a text      |
-| WS     | `/ws` → `/topic/complaints`       | Live create/status-change events                |
+| GET    | `/api/auth/config`                | Is login switched on? (public)                  |
+| POST   | `/api/auth/login`                 | Username + password → JWT bearer token          |
+| GET    | `/api/auth/me`                    | Who the current token belongs to                |
+| WS     | `/ws` → `/topic/complaints`, `/topic/departments/{slug}` | Live create/status/escalation events |
 
 ## The Complaint object
 
@@ -139,6 +143,24 @@ List complaints, **newest first**. All filters optional and combinable.
 
 **200 OK** — array of Complaint objects. **400** for an unknown `status`/`category` value.
 
+### Pagination
+
+Add `page` (0-based) and optionally `size` (default 20, max 100) to get one page
+instead of the whole array; filters still apply:
+
+```json
+{ "content": [ { "...": "Complaint" } ], "page": 0, "size": 20, "totalElements": 57, "totalPages": 3 }
+```
+
+**400** for `page < 0` or `size` outside 1..100. Without `page` the response is the
+plain array, as before.
+
+## GET /api/complaints/mine
+
+The complaints the logged-in user filed, newest first (an empty array when login is
+off). Who filed a complaint is never part of the Complaint JSON, so the public map
+does not reveal reporters.
+
 ## GET /api/complaints/{id}
 
 **200 OK** — the Complaint. **404** if no such id.
@@ -172,7 +194,7 @@ RECEIVED ──> ASSIGNED ──> IN_PROGRESS ──> RESOLVED
 
 ## GET /api/complaints/{id}/history
 
-*Work in progress.* Every status change of one complaint, oldest first. The first entry is
+Every status change of one complaint, oldest first. The first entry is
 the filing itself (`fromStatus` is null). Written together with the change, so it never
 disagrees with the complaint's current status.
 
@@ -189,8 +211,8 @@ disagrees with the complaint's current status.
 
 ## GET /api/complaints/{id}/guidance
 
-*Work in progress.* What the citizen should do next: which office to visit, what to say,
-and what to bring. Content comes from `guidance/guidance-data.json`.
+What the citizen should do next: which office to visit, what to say, and what to
+bring. Content comes from `guidance/guidance-data.json`.
 
 **200 OK**
 
@@ -198,8 +220,9 @@ and what to bring. Content comes from `guidance/guidance-data.json`.
 {
   "trackingId": 7,
   "department": "Public Works Department",
+  "ward": "Patiala Zone A (north-west, sample)",
   "office": {
-    "name": "Public Works Department, Zonal Office (sample)",
+    "name": "Public Works Department, Zone A Office (sample)",
     "address": "Sample address, Patiala, Punjab",
     "latitude": 30.3398,
     "longitude": 76.3869,
@@ -213,19 +236,24 @@ and what to bring. Content comes from `guidance/guidance-data.json`.
 ```
 
 The tracking id is the complaint id. While `sampleData` is true the office details are
-placeholders: show the `note` to the user. One office per department for now; choosing the
-office by the citizen's ward is not built. **404** for an unknown id.
+placeholders: show the `note` to the user. The office is the one for the complaint's
+department in the ward whose boundary contains the complaint; outside every known ward it
+is the department's city-wide office (and `ward` is null). **404** for an unknown id.
 
 ## POST /api/complaints/escalate-overdue
 
-*Work in progress.* Runs the SLA escalation check immediately. The same check runs
+Runs the SLA escalation check immediately. The same check runs
 automatically on a timer (every 60 s by default). Every open complaint past its deadline
 that has not been escalated yet is escalated once (`escalatedAt` and `escalatedTo` are
 set and an `ESCALATED` event is published); calling it again returns 0.
 
 **200 OK**: `{ "escalated": 2, "complaintIds": [4, 9] }`
 
-Escalation currently means recording who the complaint goes to; nobody is notified yet.
+Each complaint is claimed with a conditional database update, so it is escalated (and
+notified) exactly once even when several backend instances run the job. Every escalation is
+logged and, when `ESCALATION_WEBHOOK_URL` is set, POSTed there as JSON
+(`{event, complaintId, category, department, escalatedTo, slaDeadline, escalatedAt, text}`)
+for an SMS/WhatsApp gateway, chat webhook or e-mail relay.
 
 ## GET /api/complaints/escalated
 
@@ -267,7 +295,7 @@ of 2 or more are returned.
 
 | Query param    | Default | Notes                          |
 |----------------|---------|--------------------------------|
-| `radiusMeters` | `150`   | Distance threshold for linking |
+| `radiusMeters` | `150`   | Distance threshold for linking, greater than 0 and at most 10000 (else 400) |
 
 **200 OK**
 
@@ -283,9 +311,9 @@ of 2 or more are returned.
 ]
 ```
 
-Implementation note: grouping runs in application code (haversine distance +
-union-find), O(n²) per category — fine for a pilot's volume. It is **not** a PostGIS
-query yet; the response shape won't change if it moves to `ST_ClusterDBSCAN`.
+Implementation note: on PostGIS this is `ST_ClusterDBSCAN(eps, minpoints := 2)`
+partitioned by category, run in the database. On H2 or PostgreSQL without PostGIS the
+same grouping runs in Java (haversine + union-find). Both give the same groups.
 
 ## POST /api/classify
 
@@ -315,8 +343,11 @@ Hinglish, and picks a single best category even for reports that mix issues.
 ## WebSocket — live updates
 
 STOMP over WebSocket. Connect to `ws://localhost:8080/ws` (plain WebSocket, no
-SockJS) and subscribe to `/topic/complaints`. Every successful create or status
-change publishes:
+SockJS) and subscribe to `/topic/complaints` (every department) or
+`/topic/departments/{slug}` (one department; the slug is the department name in
+lower case with runs of other characters turned into `-`, e.g.
+`public-works-department`, `electrical-street-lighting`). Every successful create,
+status change or escalation publishes to both:
 
 ```json
 {
@@ -345,35 +376,59 @@ client.activate();
 Messages are not replayed: a client that connects late (or reconnects) should call
 `GET /api/complaints` first to load current state, then apply live events on top.
 
+With login on, send the token in the CONNECT frame:
+`new Client({ brokerURL, connectHeaders: { Authorization: 'Bearer ' + token } })`.
+A CONNECT without a valid token is refused, and an `OFFICIAL` may only subscribe to
+their own department's topic (any other SUBSCRIBE closes the session).
+
 ---
 
 ## Login and roles
 
-*Work in progress, off by default.* Set `urbanpulse.security.enabled=true` to turn it on;
-the `secure` profile does that and adds throwaway **demo accounts** (see
+Off by default. Set `urbanpulse.security.enabled=true` to turn it on; the `secure`
+profile does that and adds throwaway **demo accounts** (see
 `application-secure.properties`; never use those passwords on a reachable server).
-Login is HTTP Basic (`Authorization: Basic ...`); there is no login page or token yet.
+For real use, also set a `JWT_SECRET` of at least 32 bytes.
+
+### Getting a token
+
+`GET /api/auth/config` (public) → `{ "securityEnabled": true }`
+
+`POST /api/auth/login` with `{ "username": "pwd.official", "password": "..." }` →
+
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiJ9...",
+  "tokenType": "Bearer",
+  "expiresAt": "2026-12-03T17:30:00Z",
+  "username": "pwd.official",
+  "role": "OFFICIAL",
+  "department": "Public Works Department"
+}
+```
+
+Send it as `Authorization: Bearer <token>` on every request. Tokens last
+`urbanpulse.security.jwt.ttl-minutes` (60 by default). Wrong credentials → **401**;
+login switched off → **404**. `GET /api/auth/me` returns `{username, role, department}`.
+HTTP Basic (`Authorization: Basic ...`) is still accepted for scripts and tests.
 
 | Role | May do |
 | --- | --- |
-| `CITIZEN` | File complaints, preview classification, read a complaint, its history and guidance |
+| `CITIZEN` | File complaints, preview classification, read complaints, their history and guidance, list their own (`/mine`) |
 | `OFFICIAL` | Everything a citizen can, plus change status, run the escalation check and read stats, overdue, escalated and clusters; **only for their own department** |
 | `AUDITOR` | Read everything across all departments, including stats; cannot change anything |
 
 An official's list, get-by-id, history, guidance, stats, overdue, escalated and clusters cover
 only their own department; asking for another department's complaint returns `403`, and
-`?department=` cannot widen the view. Anonymous callers get `401` except for the bundled UI page.
-Status changes and filings record the username in the history (`changedBy`).
+`?department=` cannot widen the view. Anonymous callers get `401` except for the bundled UI
+page, `/api/auth/config`, `/api/auth/login` and the WebSocket handshake (the STOMP CONNECT is
+checked instead). Filings and status changes record the username in the history (`changedBy`).
 
-Known gaps: users are defined in configuration and held in memory; citizens can read any
-complaint by id because complaints do not record an owner yet; the WebSocket feed requires
-login but is not department-scoped, and browsers cannot send Basic credentials on a WebSocket,
-so the live map needs a token-based login to work with this switched on.
+Known limits: users are defined in configuration (no self-registration or password reset);
+citizens can read every complaint, by design, because the city map is public.
 
-## Not built yet
+## Not built
 
-- Token-based login, citizen-owned complaints, and a department-scoped live feed
-- Pagination on `GET /api/complaints`
-- Moving duplicate clustering into PostGIS
-- Choosing the guidance office by the citizen's ward
-- Event streaming (Kafka) and a Redis cache
+- Event streaming (Kafka) and a Redis cache for stats
+- A shared message broker for the live feed across several backend instances
+- An LLM baseline to benchmark the classifier

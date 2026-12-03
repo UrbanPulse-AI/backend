@@ -8,10 +8,10 @@ import java.util.List;
 /**
  * Settings under {@code urbanpulse.security}.
  *
- * WORK IN PROGRESS: authentication is opt-in. With {@code enabled=false}
- * (the default) every request is allowed, which is what the demo UI and most
- * tests rely on. Users are listed in configuration and held in memory; there is
- * no registration, password reset or token login yet.
+ * Authentication is opt-in. With {@code enabled=false} (the default) every
+ * request is allowed, which is what the demo UI and most tests rely on. When on,
+ * callers log in with HTTP Basic or with a JWT from {@code POST /api/auth/login}.
+ * Users are listed in configuration; there is no self-registration or password reset.
  */
 @ConfigurationProperties(prefix = "urbanpulse.security")
 public class UrbanPulseSecurityProperties {
@@ -59,8 +59,40 @@ public class UrbanPulseSecurityProperties {
         }
     }
 
+    /** Signing settings for the bearer tokens issued by {@code POST /api/auth/login}. */
+    public static class Jwt {
+        /** HMAC-SHA256 secret, at least 32 bytes. Empty: a random secret per start. */
+        private String secret = "";
+        private long ttlMinutes = 60;
+
+        public String getSecret() {
+            return secret;
+        }
+
+        public void setSecret(String secret) {
+            this.secret = secret;
+        }
+
+        public long getTtlMinutes() {
+            return ttlMinutes;
+        }
+
+        public void setTtlMinutes(long ttlMinutes) {
+            this.ttlMinutes = ttlMinutes;
+        }
+    }
+
     private boolean enabled = false;
     private List<User> users = new ArrayList<>();
+    private Jwt jwt = new Jwt();
+
+    public Jwt getJwt() {
+        return jwt;
+    }
+
+    public void setJwt(Jwt jwt) {
+        this.jwt = jwt;
+    }
 
     public boolean isEnabled() {
         return enabled;

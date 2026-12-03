@@ -1,5 +1,6 @@
 package com.urbanpulse.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -74,7 +75,24 @@ public class Complaint {
     @Column
     private String escalatedTo;
 
+    /**
+     * Username of the citizen who filed it when login is enabled; null otherwise.
+     * Kept out of the JSON so the public map never exposes who reported what;
+     * citizens find their own complaints through GET /api/complaints/mine.
+     */
+    @JsonIgnore
+    @Column(length = 100)
+    private String filedBy;
+
     public Complaint() {
+    }
+
+    public String getFiledBy() {
+        return filedBy;
+    }
+
+    public void setFiledBy(String filedBy) {
+        this.filedBy = filedBy;
     }
 
     public Instant getEscalatedAt() {

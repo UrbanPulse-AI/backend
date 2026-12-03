@@ -1,7 +1,241 @@
 {
   "sampleData": true,
   "note": "SAMPLE DATA: these office details are placeholders for the demo, not real contact information.",
-  "maintainerNote": "Replace the offices below with real ward-office data from the dataset workstream. Keys must match the department names produced by RoutingClassifier; \"default\" is used when a department has no entry. Not shown to citizens.",
+  "maintainerNote": "Replace the offices and ward boundaries below with real data from the municipal corporation. Ward polygons are [latitude, longitude] rings; a complaint gets the office of the ward that contains it, then the department-wide office under \"offices\", then \"default\". Keys must match the department names produced by RoutingClassifier. Not shown to citizens.",
+  "wards": [
+    {
+      "name": "Patiala Zone A (north-west, sample)",
+      "polygon": [
+        [
+          30.345,
+          76.34
+        ],
+        [
+          30.345,
+          76.385
+        ],
+        [
+          30.38,
+          76.385
+        ],
+        [
+          30.38,
+          76.34
+        ]
+      ],
+      "offices": {
+        "Public Works Department": {
+          "name": "Public Works Department, Zone A Office (sample)",
+          "address": "Sample address, Zone A, Patiala, Punjab",
+          "latitude": 30.3585,
+          "longitude": 76.3585,
+          "hours": "Mon-Fri, 10:00-17:00 (sample)"
+        },
+        "Sanitation Department": {
+          "name": "Sanitation Department, Zone A Office (sample)",
+          "address": "Sample address, Zone A, Patiala, Punjab",
+          "latitude": 30.3605,
+          "longitude": 76.3605,
+          "hours": "Mon-Sat, 09:30-16:30 (sample)"
+        },
+        "Water Supply Board": {
+          "name": "Water Supply Board, Zone A Office (sample)",
+          "address": "Sample address, Zone A, Patiala, Punjab",
+          "latitude": 30.3625,
+          "longitude": 76.3625,
+          "hours": "Mon-Fri, 10:00-17:00 (sample)"
+        },
+        "Electrical / Street Lighting": {
+          "name": "Electrical Wing, Street Lighting Cell, Zone A Office (sample)",
+          "address": "Sample address, Zone A, Patiala, Punjab",
+          "latitude": 30.3645,
+          "longitude": 76.3645,
+          "hours": "Mon-Fri, 10:00-17:00 (sample)"
+        },
+        "Town Planning & Enforcement": {
+          "name": "Town Planning and Enforcement, Zone A Office (sample)",
+          "address": "Sample address, Zone A, Patiala, Punjab",
+          "latitude": 30.3665,
+          "longitude": 76.3665,
+          "hours": "Mon-Fri, 10:00-17:00 (sample)"
+        }
+      }
+    },
+    {
+      "name": "Patiala Zone B (north-east, sample)",
+      "polygon": [
+        [
+          30.345,
+          76.385
+        ],
+        [
+          30.345,
+          76.43
+        ],
+        [
+          30.38,
+          76.43
+        ],
+        [
+          30.38,
+          76.385
+        ]
+      ],
+      "offices": {
+        "Public Works Department": {
+          "name": "Public Works Department, Zone B Office (sample)",
+          "address": "Sample address, Zone B, Patiala, Punjab",
+          "latitude": 30.3585,
+          "longitude": 76.4035,
+          "hours": "Mon-Fri, 10:00-17:00 (sample)"
+        },
+        "Sanitation Department": {
+          "name": "Sanitation Department, Zone B Office (sample)",
+          "address": "Sample address, Zone B, Patiala, Punjab",
+          "latitude": 30.3605,
+          "longitude": 76.4055,
+          "hours": "Mon-Sat, 09:30-16:30 (sample)"
+        },
+        "Water Supply Board": {
+          "name": "Water Supply Board, Zone B Office (sample)",
+          "address": "Sample address, Zone B, Patiala, Punjab",
+          "latitude": 30.3625,
+          "longitude": 76.4075,
+          "hours": "Mon-Fri, 10:00-17:00 (sample)"
+        },
+        "Electrical / Street Lighting": {
+          "name": "Electrical Wing, Street Lighting Cell, Zone B Office (sample)",
+          "address": "Sample address, Zone B, Patiala, Punjab",
+          "latitude": 30.3645,
+          "longitude": 76.4095,
+          "hours": "Mon-Fri, 10:00-17:00 (sample)"
+        },
+        "Town Planning & Enforcement": {
+          "name": "Town Planning and Enforcement, Zone B Office (sample)",
+          "address": "Sample address, Zone B, Patiala, Punjab",
+          "latitude": 30.3665,
+          "longitude": 76.4115,
+          "hours": "Mon-Fri, 10:00-17:00 (sample)"
+        }
+      }
+    },
+    {
+      "name": "Patiala Zone C (south-west, sample)",
+      "polygon": [
+        [
+          30.31,
+          76.34
+        ],
+        [
+          30.31,
+          76.385
+        ],
+        [
+          30.345,
+          76.385
+        ],
+        [
+          30.345,
+          76.34
+        ]
+      ],
+      "offices": {
+        "Public Works Department": {
+          "name": "Public Works Department, Zone C Office (sample)",
+          "address": "Sample address, Zone C, Patiala, Punjab",
+          "latitude": 30.3235,
+          "longitude": 76.3585,
+          "hours": "Mon-Fri, 10:00-17:00 (sample)"
+        },
+        "Sanitation Department": {
+          "name": "Sanitation Department, Zone C Office (sample)",
+          "address": "Sample address, Zone C, Patiala, Punjab",
+          "latitude": 30.3255,
+          "longitude": 76.3605,
+          "hours": "Mon-Sat, 09:30-16:30 (sample)"
+        },
+        "Water Supply Board": {
+          "name": "Water Supply Board, Zone C Office (sample)",
+          "address": "Sample address, Zone C, Patiala, Punjab",
+          "latitude": 30.3275,
+          "longitude": 76.3625,
+          "hours": "Mon-Fri, 10:00-17:00 (sample)"
+        },
+        "Electrical / Street Lighting": {
+          "name": "Electrical Wing, Street Lighting Cell, Zone C Office (sample)",
+          "address": "Sample address, Zone C, Patiala, Punjab",
+          "latitude": 30.3295,
+          "longitude": 76.3645,
+          "hours": "Mon-Fri, 10:00-17:00 (sample)"
+        },
+        "Town Planning & Enforcement": {
+          "name": "Town Planning and Enforcement, Zone C Office (sample)",
+          "address": "Sample address, Zone C, Patiala, Punjab",
+          "latitude": 30.3315,
+          "longitude": 76.3665,
+          "hours": "Mon-Fri, 10:00-17:00 (sample)"
+        }
+      }
+    },
+    {
+      "name": "Patiala Zone D (south-east, sample)",
+      "polygon": [
+        [
+          30.31,
+          76.385
+        ],
+        [
+          30.31,
+          76.43
+        ],
+        [
+          30.345,
+          76.43
+        ],
+        [
+          30.345,
+          76.385
+        ]
+      ],
+      "offices": {
+        "Public Works Department": {
+          "name": "Public Works Department, Zone D Office (sample)",
+          "address": "Sample address, Zone D, Patiala, Punjab",
+          "latitude": 30.3235,
+          "longitude": 76.4035,
+          "hours": "Mon-Fri, 10:00-17:00 (sample)"
+        },
+        "Sanitation Department": {
+          "name": "Sanitation Department, Zone D Office (sample)",
+          "address": "Sample address, Zone D, Patiala, Punjab",
+          "latitude": 30.3255,
+          "longitude": 76.4055,
+          "hours": "Mon-Sat, 09:30-16:30 (sample)"
+        },
+        "Water Supply Board": {
+          "name": "Water Supply Board, Zone D Office (sample)",
+          "address": "Sample address, Zone D, Patiala, Punjab",
+          "latitude": 30.3275,
+          "longitude": 76.4075,
+          "hours": "Mon-Fri, 10:00-17:00 (sample)"
+        },
+        "Electrical / Street Lighting": {
+          "name": "Electrical Wing, Street Lighting Cell, Zone D Office (sample)",
+          "address": "Sample address, Zone D, Patiala, Punjab",
+          "latitude": 30.3295,
+          "longitude": 76.4095,
+          "hours": "Mon-Fri, 10:00-17:00 (sample)"
+        },
+        "Town Planning & Enforcement": {
+          "name": "Town Planning and Enforcement, Zone D Office (sample)",
+          "address": "Sample address, Zone D, Patiala, Punjab",
+          "latitude": 30.3315,
+          "longitude": 76.4115,
+          "hours": "Mon-Fri, 10:00-17:00 (sample)"
+        }
+      }
+    }
+  ],
   "offices": {
     "Public Works Department": {
       "name": "Public Works Department, Zonal Office (sample)",
@@ -13,29 +247,29 @@
     "Sanitation Department": {
       "name": "Sanitation Department, Ward Office (sample)",
       "address": "Sample address, Patiala, Punjab",
-      "latitude": 30.3450,
-      "longitude": 76.3800,
+      "latitude": 30.345,
+      "longitude": 76.38,
       "hours": "Mon-Sat, 09:30-16:30 (sample)"
     },
     "Water Supply Board": {
       "name": "Water Supply Board, Sub-Division Office (sample)",
       "address": "Sample address, Patiala, Punjab",
-      "latitude": 30.3600,
-      "longitude": 76.3700,
+      "latitude": 30.36,
+      "longitude": 76.37,
       "hours": "Mon-Fri, 10:00-17:00 (sample)"
     },
     "Electrical / Street Lighting": {
       "name": "Electrical Wing, Street Lighting Cell (sample)",
       "address": "Sample address, Patiala, Punjab",
-      "latitude": 30.3500,
-      "longitude": 76.3900,
+      "latitude": 30.35,
+      "longitude": 76.39,
       "hours": "Mon-Fri, 10:00-17:00 (sample)"
     },
     "Town Planning & Enforcement": {
       "name": "Town Planning and Enforcement Office (sample)",
       "address": "Sample address, Patiala, Punjab",
-      "latitude": 30.3480,
-      "longitude": 76.3780,
+      "latitude": 30.348,
+      "longitude": 76.378,
       "hours": "Mon-Fri, 10:00-17:00 (sample)"
     },
     "default": {

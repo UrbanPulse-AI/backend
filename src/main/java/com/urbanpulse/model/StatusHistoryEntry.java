@@ -17,9 +17,9 @@ import java.time.Instant;
  * resolution time and reopen cycles can be reconstructed even though
  * {@link Complaint#getStatus()} only holds the current value.
  *
- * WORK IN PROGRESS: complaintId is a plain column rather than a foreign key,
- * and there is no cascade when a complaint is deleted (complaints are never
- * deleted by the API today).
+ * complaintId is mapped as a plain column so entries can be written without
+ * loading the complaint, but the Flyway schema (V1__initial_schema.sql) makes it
+ * a real foreign key to complaints(id) with ON DELETE CASCADE.
  */
 @Entity
 @Table(name = "status_history", indexes = @Index(name = "idx_status_history_complaint", columnList = "complaintId"))

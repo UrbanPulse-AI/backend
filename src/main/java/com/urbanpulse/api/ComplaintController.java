@@ -54,13 +54,29 @@ public class ComplaintController {
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
 
-    /** List complaints (newest first). Optional filters: status, category, department. */
+    /**
+     * List complaints (newest first). Optional filters: status, category, department.
+     * Without {@code page} the whole list comes back as an array; with {@code page}
+     * (0-based) and optional {@code size} (default 20, max 100) it comes back as a
+     * {@link PageResponse}.
+     */
     @GetMapping
-    public List<Complaint> findAll(
+    public Object findAll(
             @RequestParam(required = false) Status status,
             @RequestParam(required = false) Category category,
-            @RequestParam(required = false) String department) {
-        return service.search(status, category, department);
+            @RequestParam(required = false) String department,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(defaultValue = "20") int size) {
+        if (page == null) {
+            return service.search(status, category, department);
+        }
+        return PageResponse.of(service.searchPage(status, category, department, page, size));
+    }
+
+    /** Complaints the logged-in user filed, newest first (empty when login is off). */
+    @GetMapping("/mine")
+    public List<Complaint> mine() {
+        return service.mine();
     }
 
     /** Open complaints that have passed their SLA deadline, most overdue first. */
