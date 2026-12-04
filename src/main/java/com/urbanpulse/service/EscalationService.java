@@ -10,15 +10,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * SLA escalation: flags open complaints that have passed their deadline,
- * announces each one on the live feed and sends a notification.
+ * SLA escalation along the {@link EscalationLadder}: flags open complaints that
+ * have passed their deadline, announces each one on the live feed and sends a
+ * notification.
  *
- * A scheduler (or the manual endpoint) asks the database for overdue,
- * not-yet-escalated complaints. Each one is claimed with a conditional UPDATE
- * ({@code ... where escalated_at is null}), so several backend instances can run
- * the job at once and every complaint is still escalated, broadcast and notified
- * exactly once. (The report's original design used Kafka for this; polling with
- * an atomic claim gives the same guarantee without running a broker.)
+ * A scheduler (or the manual endpoint) asks the database for overdue complaints.
+ * Each one is claimed with a conditional UPDATE ({@code ... where escalated_at is
+ * null} for the first step, {@code ... where escalation_level = 1} for the
+ * second), so several backend instances can run the job at once and every step is
+ * still taken, broadcast and notified exactly once. (The report's original design
+ * used Kafka for this; polling with an atomic claim gives the same guarantee
+ * without running a broker.)
  */
 @Service
 public class EscalationService {
@@ -26,30 +28,50 @@ public class EscalationService {
     private final ComplaintRepository repository;
     private final ComplaintEventPublisher events;
     private final EscalationNotifier notifier;
+    private final SlaPolicy sla;
 
     public EscalationService(ComplaintRepository repository, ComplaintEventPublisher events,
-                             EscalationNotifier notifier) {
+                             EscalationNotifier notifier, SlaPolicy sla) {
         this.repository = repository;
         this.events = events;
         this.notifier = notifier;
+        this.sla = sla;
     }
 
-    /** Escalate everything overdue as of now. Safe to call repeatedly: each complaint is escalated once. */
+    /** Escalate everything overdue as of now. Safe to call repeatedly: each step happens once. */
     public List<Complaint> escalateOverdue() {
         return escalateOverdue(Instant.now());
     }
 
     List<Complaint> escalateOverdue(Instant now) {
-        List<Complaint> due = repository.findBySlaDeadlineBeforeAndStatusNotAndEscalatedAtIsNull(now, Status.RESOLVED);
         List<Complaint> escalated = new ArrayList<>();
-        for (Complaint c : due) {
-            String to = c.getDepartment() == null ? "Supervisor" : "Supervisor, " + c.getDepartment();
+
+        // Level 0 -> 1: past the SLA deadline and never escalated.
+        for (Complaint c : repository.findBySlaDeadlineBeforeAndStatusNotAndEscalatedAtIsNull(now, Status.RESOLVED)) {
+            String to = EscalationLadder.holder(1, c.getDepartment());
             if (repository.markEscalated(c.getId(), now, to) == 1) {
                 c.setEscalatedAt(now);
                 c.setEscalatedTo(to);
+                c.setEscalationLevel(1);
                 escalated.add(c);
             }
         }
+
+        // Level 1 -> 2: the Supervisor had one more full SLA window and it is still open.
+        for (Complaint c : repository.findByEscalationLevelAndStatusNotAndSlaDeadlineBefore(1, Status.RESOLVED, now)) {
+            if (c.getEscalatedAt() == null
+                    || !c.getEscalatedAt().plus(sla.turnaroundFor(c.getCategory())).isBefore(now)) {
+                continue;
+            }
+            String to = EscalationLadder.holder(2, c.getDepartment());
+            if (repository.raiseEscalation(c.getId(), 1, 2, now, to) == 1) {
+                c.setEscalatedAt(now);
+                c.setEscalatedTo(to);
+                c.setEscalationLevel(2);
+                escalated.add(c);
+            }
+        }
+
         for (Complaint c : escalated) {
             events.escalated(c);
             notifier.escalated(c);

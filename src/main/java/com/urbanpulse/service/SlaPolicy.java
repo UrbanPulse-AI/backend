@@ -23,7 +23,8 @@ public class SlaPolicy {
         return createdAt.plus(turnaroundFor(category));
     }
 
-    private Duration turnaroundFor(Category category) {
+    /** How long the department has to resolve a complaint of this category. */
+    public Duration turnaroundFor(Category category) {
         return switch (category) {
             case WATER_LEAKAGE -> Duration.ofDays(1);
             case GARBAGE -> Duration.ofDays(2);

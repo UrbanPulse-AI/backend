@@ -34,8 +34,14 @@ public class EscalationNotifier {
     }
 
     public void escalated(Complaint c) {
-        log.info("ESCALATED complaint #{} ({}) to {}; SLA deadline was {}",
-                c.getId(), c.getCategory(), c.getEscalatedTo(), c.getSlaDeadline());
+        escalated(c, c.getEscalationLevel() >= 2 ? "it was still open after the Supervisor's SLA window"
+                : "it missed its SLA");
+    }
+
+    /** @param why the reason, completing "escalated to X because ..." */
+    public void escalated(Complaint c, String why) {
+        log.info("ESCALATED complaint #{} ({}) to level {}: {}; SLA deadline {}",
+                c.getId(), c.getCategory(), c.getEscalationLevel(), c.getEscalatedTo(), c.getSlaDeadline());
         if (webhookUrl.isEmpty()) {
             return;
         }
@@ -45,10 +51,13 @@ public class EscalationNotifier {
         body.put("category", c.getCategory());
         body.put("department", c.getDepartment());
         body.put("escalatedTo", c.getEscalatedTo());
+        body.put("escalationLevel", c.getEscalationLevel());
+        body.put("reopenCount", c.getReopenCount());
+        body.put("reason", why);
         body.put("slaDeadline", String.valueOf(c.getSlaDeadline()));
         body.put("escalatedAt", String.valueOf(c.getEscalatedAt()));
-        body.put("text", "UrbanPulse: complaint #" + c.getId() + " (" + c.getCategory() + ") missed its SLA and was escalated to "
-                + c.getEscalatedTo() + ".");
+        body.put("text", "UrbanPulse: complaint #" + c.getId() + " (" + c.getCategory() + ") was escalated to "
+                + c.getEscalatedTo() + " because " + why + ".");
         try {
             http.post().uri(webhookUrl).contentType(MediaType.APPLICATION_JSON).body(body).retrieve().toBodilessEntity();
         } catch (RuntimeException e) {

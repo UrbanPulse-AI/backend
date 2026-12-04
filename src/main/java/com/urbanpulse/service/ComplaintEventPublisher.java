@@ -2,6 +2,7 @@ package com.urbanpulse.service;
 
 import com.urbanpulse.api.WebSocketConfig;
 import com.urbanpulse.model.Complaint;
+import com.urbanpulse.model.TicketVisibility;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -38,10 +39,18 @@ public class ComplaintEventPublisher {
 
     private void publish(ComplaintEvent event) {
         try {
-            messaging.convertAndSend(WebSocketConfig.COMPLAINTS_TOPIC, event);
+            // The city-wide topic can be read by any logged-in citizen, so ticket ids stay
+            // out of it; a department topic is only for that department's officials.
+            TicketVisibility.hidden(() -> {
+                messaging.convertAndSend(WebSocketConfig.COMPLAINTS_TOPIC, event);
+                return null;
+            });
             String department = event.complaint().getDepartment();
             if (department != null && !department.isBlank()) {
-                messaging.convertAndSend(WebSocketConfig.departmentTopic(department), event);
+                TicketVisibility.shown(() -> {
+                    messaging.convertAndSend(WebSocketConfig.departmentTopic(department), event);
+                    return null;
+                });
             }
         } catch (RuntimeException e) {
             log.warn("Could not broadcast {} for complaint {}", event.type(), event.complaint().getId(), e);

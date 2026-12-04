@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Spring Data JPA repository for {@link Complaint}.
@@ -37,8 +38,31 @@ public interface ComplaintRepository extends JpaRepository<Complaint, Long>, Jpa
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Transactional
-    @Query("update Complaint c set c.escalatedAt = :at, c.escalatedTo = :to where c.id = :id and c.escalatedAt is null")
+    @Query("update Complaint c set c.escalatedAt = :at, c.escalatedTo = :to, c.escalationLevel = 1 "
+            + "where c.id = :id and c.escalatedAt is null")
     int markEscalated(@Param("id") Long id, @Param("at") Instant at, @Param("to") String to);
+
+    /**
+     * Move a complaint one step up the escalation ladder, only if it is still at
+     * {@code from}. Same exactly-once idea as {@link #markEscalated}.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Transactional
+    @Query("update Complaint c set c.escalationLevel = :to, c.escalatedAt = :at, c.escalatedTo = :who "
+            + "where c.id = :id and c.escalationLevel = :from")
+    int raiseEscalation(@Param("id") Long id, @Param("from") int from, @Param("to") int to,
+                        @Param("at") Instant at, @Param("who") String who);
+
+    /** Open complaints sitting at one escalation level whose (new) deadline has passed. */
+    List<Complaint> findByEscalationLevelAndStatusNotAndSlaDeadlineBefore(int level, Status excluded, Instant now);
+
+    Optional<Complaint> findByTicketId(String ticketId);
+
+    /** Demo data only: give a seeded complaint a memorable ticket id (the column is otherwise never updated). */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Transactional
+    @Query("update Complaint c set c.ticketId = :ticketId where c.id = :id")
+    int updateTicketId(@Param("id") Long id, @Param("ticketId") String ticketId);
 
     /** Every escalated complaint, most recently escalated first. */
     List<Complaint> findByEscalatedAtIsNotNullOrderByEscalatedAtDesc();

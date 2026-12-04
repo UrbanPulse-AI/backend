@@ -137,6 +137,15 @@ Honest snapshot of where the backend is.
 - Guidance: `GET /{id}/guidance` picks the office by the ward that contains the
   complaint (point-in-polygon), then the department office, then a default, and
   fills a ready-made script and checklist
+- Public portal API (`/api/public/**`, no login even when login is on): file a
+  complaint and get a ticket id like `UP-7K3M9QX2`, track it, add photos (JPEG/PNG/WebP
+  checked by content, 5 MB, 5 per complaint), and give feedback once it is resolved;
+  plus a department directory (who handles what, the SLA, the escalation path) and a
+  map without descriptions or names. Other citizens never see someone's ticket id
+- Escalation ladder: department → its Supervisor (SLA missed, or the citizen says
+  the "resolved" problem is not solved) → Municipal Commissioner (the Supervisor also
+  misses a window, or a second rejection). "Not solved" feedback reopens the
+  complaint with a fresh deadline. Officials add resolution photos and see feedback
 - Login and roles (CITIZEN, OFFICIAL, AUDITOR): `POST /api/auth/login` issues a
   JWT (HTTP Basic also works). Officials see and act on their own department
   only; complaints record who filed them (never exposed in JSON) and citizens
@@ -149,9 +158,11 @@ Honest snapshot of where the backend is.
 - CORS for local frontend dev servers
 - Demo mode (`demo` profile): sample data on an in-memory DB plus a bundled
   map/form/admin UI
-- Production frontend in [UrbanPulse-AI/web](https://github.com/UrbanPulse-AI/web) (React + TypeScript): citizen report
-  form and map, official/auditor dashboard, login, live updates
-- docker-compose Postgres/PostGIS, GitHub Actions CI, 102 automated tests
+- Production frontend in [UrbanPulse-AI/web](https://github.com/UrbanPulse-AI/web) (React + TypeScript): a public
+  portal (file, ticket tracking, photos, feedback, department directory, map; no login)
+  and a separate official portal (login, department-scoped dashboard, escalation queue,
+  resolution photos, live updates)
+- docker-compose Postgres/PostGIS, GitHub Actions CI, 112 automated tests
   (2 of them need Docker for the real PostGIS image and are skipped without it)
 
 **Known limitations (read before demoing)**
@@ -164,6 +175,10 @@ Honest snapshot of where the backend is.
   status-change endpoint. Turn it on (`urbanpulse.security.enabled=true`, real
   users and a `JWT_SECRET`) before exposing the backend. Users come from
   configuration; there is no self-registration or password reset.
+- Anyone holding a ticket id can give feedback on it, by design (it is the
+  citizen's receipt); the public endpoints have **no rate limiting** or CAPTCHA
+  yet, so put them behind one before going live. Photos are kept on the server's
+  disk (`UPLOADS_DIR`); a multi-server deployment needs shared/object storage.
 - The **ward boundaries and office details are sample data** (four rough zones
   over Patiala). Replace `guidance/guidance-data.json` with real municipal data.
 - The bundled demo UI (`/`) does not have a login screen; with the `secure`

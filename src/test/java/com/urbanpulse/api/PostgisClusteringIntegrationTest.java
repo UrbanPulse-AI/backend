@@ -61,7 +61,7 @@ class PostgisClusteringIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pg_extension WHERE extname = 'postgis'", Integer.class))
                 .isEqualTo(1);
         assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank",
-                String.class)).containsExactly("1", "2", "3");
+                String.class)).containsExactly("1", "2", "3", "4");
         assertThat(clustering.engine()).isEqualTo("postgis");
 
         // A chain A-B-C where A and C are ~180 m apart but each hop is ~90 m: single linkage joins all three.

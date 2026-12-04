@@ -30,6 +30,10 @@ import java.util.Map;
  * Off by default ({@code urbanpulse.security.enabled=false}): every request is
  * allowed. When on:
  * <ul>
+ *   <li>anyone, logged in or not, can use the public portal API under
+ *       {@code /api/public/**} (file a complaint and get a ticket id, track it,
+ *       add photos, give feedback, read the department directory and the public
+ *       map) and preview classification;</li>
  *   <li>any logged-in user can file complaints, preview classification, and read
  *       complaints, history and guidance;</li>
  *   <li>only OFFICIAL can change a status or trigger escalation;</li>
@@ -95,9 +99,13 @@ public class SecurityConfig {
                         .requestMatchers("/", "/index.html", "/app.js", "/style.css", "/favicon.ico", "/error").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/config").permitAll()
+                        // Public portal: the ticket id is the citizen's proof of filing.
+                        .requestMatchers("/api/public/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/classify").permitAll()
                         // Handshake only: the STOMP CONNECT frame is authenticated by StompAuthChannelInterceptor.
                         .requestMatchers("/ws", "/ws/**").permitAll()
                         .requestMatchers(HttpMethod.PATCH, "/api/complaints/*/status").hasRole("OFFICIAL")
+                        .requestMatchers(HttpMethod.POST, "/api/complaints/*/images").hasRole("OFFICIAL")
                         .requestMatchers(HttpMethod.POST, "/api/complaints/escalate-overdue").hasRole("OFFICIAL")
                         .requestMatchers(HttpMethod.GET, "/api/complaints/stats", "/api/complaints/overdue",
                                 "/api/complaints/escalated", "/api/complaints/clusters").hasAnyRole("OFFICIAL", "AUDITOR")
