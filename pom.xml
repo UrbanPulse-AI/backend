@@ -21,6 +21,9 @@
         <java.version>17</java.version>
         <!-- Newer than Boot 3.3's 1.19.8; 1.21.3 still spoke Docker API 1.32, which Docker Engine 29 refuses -->
         <testcontainers.version>1.21.4</testcontainers.version>
+        <!-- Benchmarks (JUnit tag "benchmark") never run in mvn test; see the "benchmark" profile. -->
+        <surefire.groups></surefire.groups>
+        <surefire.excludedGroups>benchmark</surefire.excludedGroups>
     </properties>
 
     <dependencies>
@@ -122,6 +125,38 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <groups>${surefire.groups}</groups>
+                    <excludedGroups>${surefire.excludedGroups}</excludedGroups>
+                </configuration>
+            </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- mvn -Pbenchmark test : runs only the benchmarks (results in target/benchmarks, see docs/BENCHMARKS.md) -->
+        <profile>
+            <id>benchmark</id>
+            <properties>
+                <surefire.groups>benchmark</surefire.groups>
+                <surefire.excludedGroups>none</surefire.excludedGroups>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <includes>
+                                <include>**/*Benchmark.java</include>
+                            </includes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
