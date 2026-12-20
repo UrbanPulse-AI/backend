@@ -18,6 +18,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import com.urbanpulse.events.ComplaintOutbox;
 
 import java.time.Instant;
 import java.util.List;
@@ -40,11 +41,12 @@ public class ComplaintService {
     private final StatusHistoryRepository historyRepository;
     private final TransactionTemplate tx;
     private final AccessScope scope;
+    private final ComplaintOutbox outbox;
 
     public ComplaintService(ComplaintRepository repository, RoutingClassifier classifier,
                             CategoryResolver categoryResolver, SlaPolicy slaPolicy,
                             ComplaintEventPublisher events, StatusHistoryRepository historyRepository,
-                            TransactionTemplate tx, AccessScope scope) {
+                            TransactionTemplate tx, AccessScope scope, ComplaintOutbox outbox) {
         this.repository = repository;
         this.classifier = classifier;
         this.categoryResolver = categoryResolver;
@@ -53,6 +55,7 @@ public class ComplaintService {
         this.historyRepository = historyRepository;
         this.tx = tx;
         this.scope = scope;
+        this.outbox = outbox;
     }
 
     /**
@@ -97,6 +100,7 @@ public class ComplaintService {
         Complaint saved = tx.execute(status -> {
             Complaint c = repository.save(complaint);
             historyRepository.save(new StatusHistoryEntry(c.getId(), null, Status.RECEIVED, now, actor));
+            outbox.record(ComplaintOutbox.CREATED, c);
             return c;
         });
         events.created(saved);
@@ -216,6 +220,7 @@ public class ComplaintService {
         Complaint saved = tx.execute(status -> {
             Complaint c = repository.save(complaint);
             historyRepository.save(new StatusHistoryEntry(c.getId(), previous, newStatus, now, actor));
+            outbox.record(ComplaintOutbox.STATUS_CHANGED, c);
             return c;
         });
         events.statusChanged(saved);

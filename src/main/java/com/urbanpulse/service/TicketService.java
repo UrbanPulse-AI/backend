@@ -17,6 +17,7 @@ import com.urbanpulse.security.AccessScope;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import com.urbanpulse.events.ComplaintOutbox;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -49,13 +50,14 @@ public class TicketService {
     private final ComplaintEventPublisher events;
     private final EscalationNotifier notifier;
     private final TransactionTemplate tx;
+    private final ComplaintOutbox outbox;
     private final AccessScope scope;
 
     public TicketService(ComplaintRepository complaints, StatusHistoryRepository history,
                          ComplaintImageRepository images, ComplaintFeedbackRepository feedback,
                          ComplaintService complaintService, ImageStorage storage, SlaPolicy sla,
                          ComplaintEventPublisher events, EscalationNotifier notifier,
-                         TransactionTemplate tx, AccessScope scope) {
+                         TransactionTemplate tx, AccessScope scope, ComplaintOutbox outbox) {
         this.complaints = complaints;
         this.history = history;
         this.images = images;
@@ -67,6 +69,7 @@ public class TicketService {
         this.notifier = notifier;
         this.tx = tx;
         this.scope = scope;
+        this.outbox = outbox;
     }
 
     /** File a complaint (logged in or not) and return its ticket. */
@@ -132,6 +135,8 @@ public class TicketService {
                     c.setEscalatedTo(EscalationLadder.holder(level, c.getDepartment()));
                     complaints.save(c);
                     history.save(new StatusHistoryEntry(c.getId(), Status.RESOLVED, Status.IN_PROGRESS, now, FEEDBACK_ACTOR));
+                    outbox.record(ComplaintOutbox.STATUS_CHANGED, c);
+                    outbox.record(ComplaintOutbox.ESCALATED, c);
                 }
             });
         } catch (DataIntegrityViolationException e) {
