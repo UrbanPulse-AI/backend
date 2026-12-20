@@ -1,6 +1,8 @@
 package com.urbanpulse.service;
 
 import com.urbanpulse.api.ComplaintCluster;
+import com.urbanpulse.cache.CacheNames;
+import com.urbanpulse.cache.SafeCache;
 import com.urbanpulse.model.Category;
 import com.urbanpulse.model.Complaint;
 import com.urbanpulse.repository.ComplaintRepository;
@@ -36,14 +38,16 @@ public class ClusteringService {
     private final AccessScope scope;
     private final PostgisClusterQuery postgis;
     private final String engineSetting;
+    private final SafeCache cache;
     private volatile Boolean usePostgis;
 
     public ClusteringService(ComplaintRepository repository, AccessScope scope, PostgisClusterQuery postgis,
                              @org.springframework.beans.factory.annotation.Value("${urbanpulse.clustering.engine:auto}")
-                             String engineSetting) {
+                             String engineSetting, SafeCache cache) {
         this.repository = repository;
         this.scope = scope;
         this.postgis = postgis;
+        this.cache = cache;
         this.engineSetting = engineSetting.trim().toLowerCase(java.util.Locale.ROOT);
         if (!List.of("auto", "postgis", "java").contains(this.engineSetting)) {
             throw new IllegalStateException("urbanpulse.clustering.engine must be auto, postgis or java");
@@ -78,6 +82,12 @@ public class ClusteringService {
         if (!(radiusMeters > 0) || radiusMeters > 10_000) {
             throw new IllegalArgumentException("radiusMeters must be greater than 0 and at most 10000");
         }
+        // Key = who may see what + the radius: different radii give different clusters.
+        String key = scope.cacheKey() + "|r=" + java.math.BigDecimal.valueOf(radiusMeters).stripTrailingZeros().toPlainString();
+        return cache.getOrLoad(CacheNames.CLUSTERS, key, () -> List.copyOf(computeClusters(radiusMeters)));
+    }
+
+    private List<ComplaintCluster> computeClusters(double radiusMeters) {
         if ("postgis".equals(engine())) {
             String department = null;
             if (scope.isRestricted()) {

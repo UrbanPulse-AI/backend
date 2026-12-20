@@ -19,8 +19,8 @@
 
     <properties>
         <java.version>17</java.version>
-        <!-- Newer than Boot 3.3's 1.19.8, which speaks Docker API 1.32 and is refused by Docker Engine 25+ -->
-        <testcontainers.version>1.21.3</testcontainers.version>
+        <!-- Newer than Boot 3.3's 1.19.8; 1.21.3 still spoke Docker API 1.32, which Docker Engine 29 refuses -->
+        <testcontainers.version>1.21.4</testcontainers.version>
     </properties>
 
     <dependencies>
@@ -57,6 +57,19 @@
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+        <!-- Spring Cache abstraction: Redis in normal runs, Caffeine (in-memory) for the demo and test profiles -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-cache</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
         </dependency>
         <dependency>
             <groupId>org.postgresql</groupId>

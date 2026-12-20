@@ -24,6 +24,7 @@ import java.time.Instant;
  * deadline is assigned once the complaint is routed.
  */
 @Entity
+@jakarta.persistence.EntityListeners(com.urbanpulse.cache.ComplaintChangeListener.class)
 @Table(name = "complaints")
 public class Complaint {
 

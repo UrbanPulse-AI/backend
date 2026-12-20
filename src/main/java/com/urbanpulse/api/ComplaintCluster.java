@@ -16,7 +16,11 @@ public class ComplaintCluster {
     private final double centerLongitude;
     private final List<Long> complaintIds;
 
-    public ComplaintCluster(Category category, double centerLatitude, double centerLongitude, List<Long> complaintIds) {
+    @com.fasterxml.jackson.annotation.JsonCreator
+    public ComplaintCluster(@com.fasterxml.jackson.annotation.JsonProperty("category") Category category,
+                            @com.fasterxml.jackson.annotation.JsonProperty("centerLatitude") double centerLatitude,
+                            @com.fasterxml.jackson.annotation.JsonProperty("centerLongitude") double centerLongitude,
+                            @com.fasterxml.jackson.annotation.JsonProperty("complaintIds") List<Long> complaintIds) {
         this.category = category;
         this.centerLatitude = centerLatitude;
         this.centerLongitude = centerLongitude;

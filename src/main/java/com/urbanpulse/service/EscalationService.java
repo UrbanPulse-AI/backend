@@ -1,8 +1,10 @@
 package com.urbanpulse.service;
 
+import com.urbanpulse.cache.ComplaintsChangedEvent;
 import com.urbanpulse.model.Complaint;
 import com.urbanpulse.model.Status;
 import com.urbanpulse.repository.ComplaintRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -29,13 +31,15 @@ public class EscalationService {
     private final ComplaintEventPublisher events;
     private final EscalationNotifier notifier;
     private final SlaPolicy sla;
+    private final ApplicationEventPublisher appEvents;
 
     public EscalationService(ComplaintRepository repository, ComplaintEventPublisher events,
-                             EscalationNotifier notifier, SlaPolicy sla) {
+                             EscalationNotifier notifier, SlaPolicy sla, ApplicationEventPublisher appEvents) {
         this.repository = repository;
         this.events = events;
         this.notifier = notifier;
         this.sla = sla;
+        this.appEvents = appEvents;
     }
 
     /** Escalate everything overdue as of now. Safe to call repeatedly: each step happens once. */
@@ -72,6 +76,10 @@ public class EscalationService {
             }
         }
 
+        if (!escalated.isEmpty()) {
+            // The claims are bulk UPDATEs (already committed), which JPA entity listeners do not see.
+            appEvents.publishEvent(new ComplaintsChangedEvent());
+        }
         for (Complaint c : escalated) {
             events.escalated(c);
             notifier.escalated(c);

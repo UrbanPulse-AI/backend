@@ -1,4 +1,4 @@
-# Local Postgres + PostGIS for UrbanPulse AI.
+# Local Postgres + PostGIS and Redis (cache) for UrbanPulse AI.
 # Usage:
 #   1. cp .env.example .env   (adjust values if you like)
 #   2. docker-compose up -d
@@ -20,6 +20,20 @@ services:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-urbanpulse} -d ${DB_NAME:-urbanpulse}"]
       interval: 5s
       timeout: 5s
+      retries: 5
+
+  # Cache for dashboard stats, duplicate clusters and LLM answers. Only cached data
+  # lives here, so it needs no volume: if it is lost or down, the app reads the database.
+  redis:
+    image: redis:7-alpine
+    container_name: urbanpulse-redis
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
       retries: 5
 
 volumes:
