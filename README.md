@@ -26,9 +26,9 @@ overdue and compliance metrics so delays are visible).
    +--------+---------+   change events       |   complaints     |
             |                                 +------------------+
             v
-   +------------------+   description -> category (Naive Bayes), category ->
-   |   Classifier     |   department (rules), category -> SLA deadline  [built]
-   +--------+---------+
+   +------------------+   description -> category (Naive Bayes; Gemini LLM only
+   |   Classifier     |   when Naive Bayes is not confident and a key is set),
+   +--------+---------+   category -> department (rules) and SLA deadline [built]
             |
             v
    +------------------+   groups same-category reports within a radius
@@ -39,12 +39,21 @@ overdue and compliance metrics so delays are visible).
    +------------------+   complaints, status, SLA deadlines, resolvedAt
    | Postgres/PostGIS |   (plain PostgreSQL features only so far)       [built]
    +------------------+
+            ^
+   +------------------+   dashboard stats and duplicate clusters, 30 s TTL,
+   |  Redis (cache)   |   keyed by the caller's department scope; falls back
+   +------------------+   to the database if Redis is down             [built]
 ```
+
+Every request carries an `X-Correlation-ID` (sent by the client or generated),
+which appears in every log line, the response header and error bodies.
 
 ## Tech stack
 
-- Java 17, Spring Boot 3.3 (web, data-jpa, validation, websocket, security, OAuth2 resource server for JWT)
-- PostgreSQL 16 + PostGIS 3.4 (docker-compose), Flyway migrations
+- Java 17, Spring Boot 3.3 (web, data-jpa, validation, websocket, security, OAuth2 resource server for JWT, cache)
+- PostgreSQL 16 + PostGIS 3.4 and Redis 7 (docker-compose), Flyway migrations
+- Caffeine (in-memory cache for tests/demo, rate-limit buckets); Google Gemini REST API
+  (optional LLM fallback, JDK HttpClient, no SDK)
 - Maven, JUnit 5; integration tests on in-memory H2, on real embedded PostgreSQL,
   and on the real PostGIS image via Testcontainers
 - GitHub Actions CI (`mvn test` on every push)
@@ -54,7 +63,7 @@ overdue and compliance metrics so delays are visible).
 Prerequisites: JDK 17, Maven, and Docker Desktop (only for the database).
 
 ```bash
-# 1. Start Postgres + PostGIS
+# 1. Start Postgres + PostGIS and Redis
 cp .env.example .env
 docker-compose up -d
 
@@ -105,9 +114,18 @@ internet connection. The team's production frontends are still separate work.
 mvn test
 ```
 
-Most tests use an in-memory H2 database, so **Postgres does not need to be
-running**. One test (`PostgresCompatibilityIntegrationTest`) starts a real
-embedded PostgreSQL on first run, which downloads binaries and adds ~30-60s.
+Most tests use an in-memory H2 database and an in-memory cache, so **Postgres
+and Redis do not need to be running**. One test (`PostgresCompatibilityIntegrationTest`)
+starts a real embedded PostgreSQL on first run, which downloads binaries and adds
+~30-60s. Tests never call the real Gemini API: they use a local fake server.
+
+Benchmarks are separate and never run in `mvn test`:
+
+```bash
+mvn -Pbenchmark test
+```
+
+Results and the exact setup are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Status
 
@@ -162,8 +180,26 @@ Honest snapshot of where the backend is.
   portal (file, ticket tracking, photos, feedback, department directory, map; no login)
   and a separate official portal (login, department-scoped dashboard, escalation queue,
   resolution photos, live updates)
-- docker-compose Postgres/PostGIS, GitHub Actions CI, 112 automated tests
-  (2 of them need Docker for the real PostGIS image and are skipped without it)
+- Request tracing: an `X-Correlation-ID` (accepted only if `[A-Za-z0-9-]`, max 64
+  characters, otherwise a new UUID) is put in the logging MDC, so it is on every log
+  line, and returned in the response header and error bodies. Each SLA job run gets its
+  own id; the id is forwarded on the escalation webhook and on LLM calls. One access log
+  line per request (method, path with ticket ids masked, status, duration)
+- Caching (Spring Cache; Redis, or in-memory for tests and demo): dashboard stats and
+  duplicate clusters for 30 s, keyed by the caller's scope (all / one department) and,
+  for clusters, the radius. Cleared after a complaint change **commits**. If Redis is
+  down, a warning is logged and the database answers
+- LLM fallback (optional, off without `GEMINI_API_KEY`): only when Naive Bayes is not
+  confident, Gemini is asked for one category with JSON output checked strictly against
+  the category list. E-mails and phone numbers are removed first; the complaint is sent
+  as data, not instructions. 3 s budget, one retry on 429/5xx, a circuit breaker, and
+  answers cached by text hash + model. `POST /api/classify` says who decided
+  (`decidedBy`)
+- Rate limiting: per user (or per IP when anonymous) on `POST /api/classify`,
+  `POST /api/complaints` and `POST /api/public/complaints`; over the limit returns 429
+  with `Retry-After`
+- docker-compose Postgres/PostGIS and Redis, GitHub Actions CI, 169 automated tests
+  (3 of them need Docker, for the real PostGIS and Redis images, and are skipped without it)
 
 **Known limitations (read before demoing)**
 - **Classifier accuracy is unproven.** It scores 36/36 on a small held-out set,
@@ -176,8 +212,10 @@ Honest snapshot of where the backend is.
   users and a `JWT_SECRET`) before exposing the backend. Users come from
   configuration; there is no self-registration or password reset.
 - Anyone holding a ticket id can give feedback on it, by design (it is the
-  citizen's receipt); the public endpoints have **no rate limiting** or CAPTCHA
-  yet, so put them behind one before going live. Photos are kept on the server's
+  citizen's receipt). Filing and classifying are rate limited per client, but the
+  limits are **in memory per instance** (N instances allow N times the limit), they
+  trust the connection's address (set `server.forward-headers-strategy` behind a
+  proxy), and there is no CAPTCHA. Reads, feedback and photo uploads are not limited. Photos are kept on the server's
   disk (`UPLOADS_DIR`); a multi-server deployment needs shared/object storage.
 - The **ward boundaries and office details are sample data** (four rough zones
   over Patiala). Replace `guidance/guidance-data.json` with real municipal data.
@@ -187,8 +225,11 @@ Honest snapshot of where the backend is.
   a client only sees events from the instance it is connected to (escalation
   itself is safe across instances). A shared broker (RabbitMQ/Redis relay) would
   fix that.
-- Not built from the original report design: Kafka event streaming, a Redis
-  cache for stats, and an LLM baseline to benchmark the classifier.
+- The LLM fallback has **not been measured against the real Gemini API** (no key was
+  available); its accuracy and latency rows in docs/BENCHMARKS.md say "not measured".
+- Cache staleness: up to 30 s for a request that read old rows just before a change
+  committed and stored them after the cache was cleared.
+- Not built from the original report design: Kafka event streaming.
 
 ### Testing against real PostGIS
 

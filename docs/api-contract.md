@@ -8,6 +8,10 @@ implemented and covered by tests. Example values are illustrative.
 - CORS: browser calls to `/api/**` are allowed from `http://localhost:5173` and
   `http://localhost:3000` by default. For another origin, set the
   `CORS_ALLOWED_ORIGINS` env var (comma-separated) before starting the backend.
+- Every response carries an `X-Correlation-ID` header. Send your own (letters, digits
+  and `-`, at most 64 characters) to follow a request through the server logs;
+  otherwise, or if it is invalid, the server generates one. It is exposed to browsers
+  through CORS and repeated as `correlationId` in error bodies.
 - Login and roles are **off by default**. With the default settings every endpoint is
   open, **including PATCH status**; do not expose the backend publicly like that. See
   "Login and roles" below.
@@ -101,13 +105,23 @@ Errors raised by the API share one shape:
   "error": "Bad Request",
   "message": "Validation failed",
   "fieldErrors": { "latitude": "latitude must be between -90 and 90" },
-  "timestamp": "2026-10-08T11:20:00Z"
+  "timestamp": "2026-10-08T11:20:00Z",
+  "correlationId": "3f1c2a9e-7b4d-4e0a-9c55-1d2e3f4a5b6c"
 }
 ```
 
 `fieldErrors` is present only for validation failures. Codes used: `400` invalid
 input, `401` not logged in and `403` not allowed (both only when login is enabled),
-`404` unknown complaint id, `409` illegal status change.
+`404` unknown complaint id, `409` illegal status change, `429` too many requests.
+
+### 429 Too Many Requests
+
+`POST /api/classify`, `POST /api/complaints` and `POST /api/public/complaints` are
+limited per client: the logged-in user, or the IP address when anonymous. Defaults:
+60 per minute for classify (`RATE_LIMIT_CLASSIFY_PER_MINUTE`) and 10 per minute for
+filing, both filing endpoints together (`RATE_LIMIT_COMPLAINTS_PER_MINUTE`). Short
+bursts up to the limit are allowed. Over it, the response has a `Retry-After` header
+(seconds) and the usual error body with `"status": 429`.
 
 Caveat: a bad *query-string or path value* (e.g. `?status=NOPE`, `/api/complaints/abc`)
 returns `400` in Spring Boot's default error format rather than the shape above —
@@ -118,8 +132,10 @@ treat any `400` as "bad request" and don't rely on `message` there.
 ## POST /api/complaints
 
 Create a complaint. `category` is **optional**: if omitted, the server infers it from
-`description`; if it can't do so confidently the request fails with `400` so the form can
-ask the citizen to pick one.
+`description` with Naive Bayes, then, only if that is not confident and the LLM fallback
+is configured, with the LLM; if neither can, the request fails with `400` so the form can
+ask the citizen to pick one. When the LLM chose the category, `categoryConfidence` is
+`null` (there is no probability for it).
 
 **Request**
 
@@ -304,7 +320,9 @@ first. **200 OK** — array of Complaint objects (possibly empty).
 
 ## GET /api/complaints/stats
 
-Aggregate numbers for the dashboard. **200 OK**
+Aggregate numbers for the dashboard, scoped like the list (an official sees their own
+department). Cached for up to 30 s per scope and cleared whenever a complaint changes.
+**200 OK**
 
 ```json
 {
@@ -367,12 +385,23 @@ for showing a live "Looks like: Garbage → Sanitation Department" hint in the f
   "confidence": 0.97,
   "confident": true,
   "department": "Sanitation Department",
-  "scores": { "POTHOLE": 0.001, "GARBAGE": 0.97, "WATER_LEAKAGE": 0.004, "STREETLIGHT": 0.002, "DRAINAGE": 0.02, "ILLEGAL_CONSTRUCTION": 0.003 }
+  "scores": { "POTHOLE": 0.001, "GARBAGE": 0.97, "WATER_LEAKAGE": 0.004, "STREETLIGHT": 0.002, "DRAINAGE": 0.02, "ILLEGAL_CONSTRUCTION": 0.003 },
+  "decidedBy": "NAIVE_BAYES"
 }
 ```
 
-`confident` is `true` when `confidence >= 0.5` and at least one word was recognised;
-only then will `POST /api/complaints` accept the complaint without a `category`.
+`decidedBy` says which step picked `category`:
+
+| `decidedBy`   | Meaning                                                                 | `confident` |
+|---------------|-------------------------------------------------------------------------|-------------|
+| `NAIVE_BAYES` | Naive Bayes was confident (`confidence >= 0.5`, at least one known word) | `true`      |
+| `LLM`         | Naive Bayes was not, and the LLM fallback answered                      | `true`      |
+| `NONE`        | Neither: `category` is only Naive Bayes's best guess                     | `false`     |
+
+`confidence` and `scores` are always the Naive Bayes numbers. The LLM is asked only when a
+`GEMINI_API_KEY` is configured; without one, `decidedBy` is never `LLM`. Only when
+`confident` is `true` will `POST /api/complaints` accept the complaint without a `category`
+(the same text gives the same decision).
 If `confident` is `false`, show the citizen a category picker (you can pre-select
 `category` as a suggestion). The classifier understands English and common
 Hinglish, and picks a single best category even for reports that mix issues.
@@ -555,7 +584,7 @@ checked instead). Filings and status changes record the username in the history 
 
 Known limits: users are defined in configuration (no self-registration or password reset);
 citizens can read every complaint, by design, because the city map is public (but not other
-people's ticket ids). The public endpoints have no rate limiting yet.
+people's ticket ids). Filing complaints is rate limited per client (see "429 Too Many Requests"); reading, feedback and photo uploads are not.
 
 Demo accounts in the `secure` profile: `citizen`, one official per department
 (`pwd.official`, `sanitation.official`, `water.official`, `electrical.official`,
@@ -563,6 +592,6 @@ Demo accounts in the `secure` profile: `citizen`, one official per department
 
 ## Not built
 
-- Event streaming (Kafka) and a Redis cache for stats
+- Event streaming (Kafka)
 - A shared message broker for the live feed across several backend instances
-- An LLM baseline to benchmark the classifier
+- Rate limits shared across backend instances (each instance counts on its own)

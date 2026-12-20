@@ -49,7 +49,8 @@ import java.util.Map;
  *
  * Known limits: users come from configuration (no self-registration); CSRF
  * protection is off because the API is stateless token/Basic auth (do not add
- * cookie sessions without turning it back on); there is no rate limiting.
+ * cookie sessions without turning it back on). Rate limiting of filing and
+ * classifying is in {@link com.urbanpulse.ratelimit.RateLimitInterceptor}.
  */
 @Configuration
 @EnableConfigurationProperties(UrbanPulseSecurityProperties.class)
