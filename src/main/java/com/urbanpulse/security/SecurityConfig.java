@@ -1,6 +1,7 @@
 package com.urbanpulse.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.urbanpulse.tracing.CorrelationId;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -120,6 +121,7 @@ public class SecurityConfig {
         body.put("error", status.getReasonPhrase());
         body.put("message", message);
         body.put("timestamp", Instant.now().toString());
+        body.put("correlationId", CorrelationId.current());
         res.setStatus(status.value());
         res.setContentType(MediaType.APPLICATION_JSON_VALUE);
         mapper.writeValue(res.getOutputStream(), body);

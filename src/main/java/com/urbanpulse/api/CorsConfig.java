@@ -1,5 +1,6 @@
 package com.urbanpulse.api;
 
+import com.urbanpulse.tracing.CorrelationId;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
@@ -26,6 +27,8 @@ public class CorsConfig implements WebMvcConfigurer {
         registry.addMapping("/api/**")
                 .allowedOrigins(allowedOrigins)
                 .allowedMethods("GET", "POST", "PATCH", "OPTIONS")
-                .allowedHeaders("*");
+                .allowedHeaders("*")
+                // Lets browser code read the id and show it next to an error.
+                .exposedHeaders(CorrelationId.HEADER);
     }
 }

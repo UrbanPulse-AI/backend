@@ -1,5 +1,6 @@
 package com.urbanpulse.service;
 
+import com.urbanpulse.tracing.CorrelationId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -28,14 +29,18 @@ public class EscalationScheduler {
     @Scheduled(fixedDelayString = "${urbanpulse.sla.escalation.interval-ms:60000}",
             initialDelayString = "${urbanpulse.sla.escalation.interval-ms:60000}")
     public void run() {
-        try {
-            int n = escalation.escalateOverdue().size();
-            if (n > 0) {
-                log.info("SLA escalation: escalated {} overdue complaint(s)", n);
+        // No HTTP request here, so each run gets its own id ("sla-<uuid>") for its log lines and webhooks.
+        CorrelationId.runWithNew("sla", () -> {
+            try {
+                int n = escalation.escalateOverdue().size();
+                if (n > 0) {
+                    log.info("SLA escalation: escalated {} overdue complaint(s)", n);
+                }
+            } catch (RuntimeException e) {
+                // A failed run must not kill the schedule; the next tick retries.
+                log.warn("SLA escalation run failed", e);
             }
-        } catch (RuntimeException e) {
-            // A failed run must not kill the schedule; the next tick retries.
-            log.warn("SLA escalation run failed", e);
-        }
+            return null;
+        });
     }
 }

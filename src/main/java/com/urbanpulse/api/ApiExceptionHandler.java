@@ -4,6 +4,7 @@ import com.urbanpulse.service.ComplaintNotFoundException;
 import com.urbanpulse.service.FeedbackNotAllowedException;
 import com.urbanpulse.service.TicketNotFoundException;
 import com.urbanpulse.service.InvalidStatusTransitionException;
+import com.urbanpulse.tracing.CorrelationId;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -21,7 +22,9 @@ import java.util.Map;
 
 /**
  * Translates exceptions into a consistent JSON error shape:
- * {status, error, message, timestamp[, fieldErrors]}.
+ * {status, error, message, timestamp[, fieldErrors], correlationId}. The
+ * correlation id matches the X-Correlation-ID response header and the server's
+ * log lines for this request, so a user can quote it in a bug report.
  */
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -93,6 +96,7 @@ public class ApiExceptionHandler {
             body.put("fieldErrors", fieldErrors);
         }
         body.put("timestamp", Instant.now().toString());
+        body.put("correlationId", CorrelationId.current());
         return ResponseEntity.status(status).body(body);
     }
 }
