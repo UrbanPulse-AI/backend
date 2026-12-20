@@ -18,6 +18,7 @@ import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.cache.RedisCacheWriter;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.serializer.Jackson2JsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
 
@@ -72,6 +73,15 @@ public class CacheConfig {
                             new Jackson2JsonRedisSerializer<>(mapper, types.get(name)))));
         }
         return builder.build();
+    }
+
+    /** Shared in Redis when the cache is in Redis, so all instances agree on it. */
+    @Bean
+    DataVersion complaintDataVersion(UrbanPulseCacheProperties props, ObjectProvider<RedisConnectionFactory> redis) {
+        if (props.getType() == UrbanPulseCacheProperties.Type.MEMORY) {
+            return new MemoryDataVersion();
+        }
+        return new RedisDataVersion(new StringRedisTemplate(redis.getObject()));
     }
 
     /** A zero TTL means "off" and is handled by {@link SafeCache}; the store itself still needs a positive one. */

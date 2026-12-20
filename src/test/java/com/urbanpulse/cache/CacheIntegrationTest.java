@@ -50,6 +50,15 @@ class CacheIntegrationTest {
     private TransactionTemplate tx;
     @Autowired
     private ObjectMapper mapper;
+    @Autowired
+    private DataVersion version;
+    @Autowired
+    private SafeCache safeCache;
+
+    /** The key as stored now: entries are filed under the current data version. */
+    private String k(String key) {
+        return SafeCache.versioned(version.current(), key);
+    }
 
     @BeforeEach
     void seed() {
@@ -117,16 +126,16 @@ class CacheIntegrationTest {
         assertThat(pwdAgain).isEqualTo(pwd);
 
         // One entry per visibility scope, nothing else.
-        assertThat(stats().get("dept:" + PWD)).isNotNull();
-        assertThat(stats().get("dept:" + SANITATION)).isNotNull();
-        assertThat(stats().get("all")).isNotNull();
+        assertThat(stats().get(k("dept:" + PWD))).isNotNull();
+        assertThat(stats().get(k("dept:" + SANITATION))).isNotNull();
+        assertThat(stats().get(k("all"))).isNotNull();
     }
 
     @Test
     void theCacheReallyServesRepeatCalls() throws Exception {
         stats("pwd.official", "pwd-demo");
         // Plant a marker under the key; a cache hit returns it instead of reading the database.
-        stats().put("dept:" + PWD, new com.urbanpulse.api.ComplaintStats(999, Map.of(), Map.of(), Map.of(), 0, 0, 0, 0, null));
+        stats().put(k("dept:" + PWD), new com.urbanpulse.api.ComplaintStats(999, Map.of(), Map.of(), Map.of(), 0, 0, 0, 0, null));
 
         assertThat(stats("pwd.official", "pwd-demo").get("total").asLong()).isEqualTo(999);
         assertThat(stats("sanitation.official", "sanitation-demo").get("total").asLong()).isEqualTo(3);
@@ -145,9 +154,9 @@ class CacheIntegrationTest {
         assertThat(sanitationTiny).isEmpty();
 
         Cache clusters = cacheManager.getCache(CacheNames.CLUSTERS);
-        assertThat(clusters.get("dept:" + PWD + "|r=50")).isNotNull();
-        assertThat(clusters.get("dept:" + SANITATION + "|r=50")).isNotNull();
-        assertThat(clusters.get("dept:" + SANITATION + "|r=5")).isNotNull();
+        assertThat(clusters.get(k("dept:" + PWD + "|r=50"))).isNotNull();
+        assertThat(clusters.get(k("dept:" + SANITATION + "|r=50"))).isNotNull();
+        assertThat(clusters.get(k("dept:" + SANITATION + "|r=5"))).isNotNull();
     }
 
     @Test
@@ -159,7 +168,7 @@ class CacheIntegrationTest {
                         "latitude", 30.351, "longitude", 76.361));
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
-        assertThat(stats().get("all")).isNull();
+        assertThat(stats().get(k("all"))).isNull();
         assertThat(stats("auditor", "auditor-demo").get("total").asLong()).isEqualTo(6);
     }
 
@@ -213,10 +222,10 @@ class CacheIntegrationTest {
             save(Category.POTHOLE, PWD, 30.25, 76.25, Duration.ofDays(2));
             // Inside the transaction the old entry is still there: clearing now would let a
             // concurrent reader re-cache the pre-commit rows.
-            assertThat(stats().get("all")).isNotNull();
+            assertThat(stats().get(k("all"))).isNotNull();
         });
 
-        assertThat(stats().get("all")).isNull();
+        assertThat(stats().get(k("all"))).isNull();
     }
 
     @Test
@@ -228,7 +237,22 @@ class CacheIntegrationTest {
             status.setRollbackOnly();
         });
 
-        assertThat(stats().get("all")).isNotNull();
+        assertThat(stats().get(k("all"))).isNotNull();
         assertThat(stats("auditor", "auditor-demo").get("total").asLong()).isEqualTo(5);
+    }
+
+    @Test
+    void aValueComputedFromRowsThatChangedMeanwhileIsNeverServed() throws Exception {
+        // A slow reader: it starts on the current version, a change commits while it is
+        // still computing, and then it stores what it computed from the old rows.
+        com.urbanpulse.api.ComplaintStats stale =
+                new com.urbanpulse.api.ComplaintStats(999, Map.of(), Map.of(), Map.of(), 0, 0, 0, 0, null);
+        safeCache.getOrLoadVersioned(CacheNames.STATS, "all", () -> {
+            save(Category.POTHOLE, PWD, 30.25, 76.25, Duration.ofDays(2)); // commits, bumps the version
+            return stale;
+        });
+
+        // With delete-on-change, 999 would now be served for up to the TTL.
+        assertThat(stats("auditor", "auditor-demo").get("total").asLong()).isEqualTo(6);
     }
 }

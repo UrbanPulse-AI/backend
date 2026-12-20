@@ -84,7 +84,7 @@ public class ClusteringService {
         }
         // Key = who may see what + the radius: different radii give different clusters.
         String key = scope.cacheKey() + "|r=" + java.math.BigDecimal.valueOf(radiusMeters).stripTrailingZeros().toPlainString();
-        return cache.getOrLoad(CacheNames.CLUSTERS, key, () -> List.copyOf(computeClusters(radiusMeters)));
+        return cache.getOrLoadVersioned(CacheNames.CLUSTERS, key, () -> List.copyOf(computeClusters(radiusMeters)));
     }
 
     private List<ComplaintCluster> computeClusters(double radiusMeters) {

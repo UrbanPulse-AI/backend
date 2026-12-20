@@ -26,11 +26,56 @@ public class SafeCache {
 
     private final CacheManager caches;
     private final UrbanPulseCacheProperties props;
+    private final DataVersion version;
     private final AtomicReference<Instant> lastWarning = new AtomicReference<>(Instant.EPOCH);
 
-    public SafeCache(CacheManager caches, UrbanPulseCacheProperties props) {
+    @org.springframework.beans.factory.annotation.Autowired
+    public SafeCache(CacheManager caches, UrbanPulseCacheProperties props, DataVersion version) {
         this.caches = caches;
         this.props = props;
+        this.version = version;
+    }
+
+    /** For caches that are not versioned (the LLM answers). */
+    public SafeCache(CacheManager caches, UrbanPulseCacheProperties props) {
+        this(caches, props, new MemoryDataVersion());
+    }
+
+    /** {@code key} as stored at data version {@code v}. */
+    public static String versioned(long v, String key) {
+        return "v" + v + "|" + key;
+    }
+
+    /**
+     * Like {@link #getOrLoad}, for values computed from complaint data: the key
+     * includes the current {@link DataVersion}. The version is read BEFORE loading,
+     * so a value computed from rows that changed meanwhile is filed under the old
+     * version and never served.
+     */
+    public <T> T getOrLoadVersioned(String cacheName, String key, Supplier<T> loader) {
+        if (props.ttlFor(cacheName).isZero()) {
+            return loader.get();
+        }
+        long v;
+        try {
+            v = version.current();
+        } catch (RuntimeException e) {
+            warn("read the data version for", cacheName, e);
+            return loader.get();
+        }
+        return getOrLoad(cacheName, versioned(v, key), loader);
+    }
+
+    /**
+     * Makes every versioned entry stale (call after a change commits). If the
+     * store is down, entries already cached live until their TTL.
+     */
+    public void bumpVersion() {
+        try {
+            version.bump();
+        } catch (RuntimeException e) {
+            warn("bump the data version of", "complaints", e);
+        }
     }
 
     /** The cached value for {@code key}, or {@code loader}'s result (which is then cached). */

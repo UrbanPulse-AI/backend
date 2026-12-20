@@ -67,4 +67,24 @@ class RedisCacheIntegrationTest {
         assertThat((Object) cache.getIfPresent(CacheNames.CLUSTERS, "all|r=150")).isNull();
         assertThat((Category) cache.getIfPresent(CacheNames.LLM_CATEGORY, "abc")).isEqualTo(Category.DRAINAGE);
     }
+
+    @Test
+    void theDataVersionIsSharedThroughRedis() {
+        // Two "instances": this app's version and a second client on the same Redis.
+        DataVersion other = new RedisDataVersion(new org.springframework.data.redis.core.StringRedisTemplate(
+                new org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory(REDIS.getHost(),
+                        REDIS.getMappedPort(6379)) {{
+                    afterPropertiesSet();
+                    start();
+                }}));
+        // Values are typed per cache in Redis; LLM_CATEGORY holds a Category, so it is used here.
+        cache.getOrLoadVersioned(CacheNames.LLM_CATEGORY, "x", () -> Category.POTHOLE);
+        assertThat((Category) cache.getOrLoadVersioned(CacheNames.LLM_CATEGORY, "x", () -> Category.GARBAGE))
+                .isEqualTo(Category.POTHOLE);
+
+        other.bump(); // a change committed on the other instance
+
+        assertThat((Category) cache.getOrLoadVersioned(CacheNames.LLM_CATEGORY, "x", () -> Category.GARBAGE))
+                .isEqualTo(Category.GARBAGE);
+    }
 }

@@ -5,14 +5,15 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Clears the complaint aggregates only AFTER the transaction commits. Clearing
- * before the commit would let another request reload the old rows and cache them
- * again; clearing on rollback would be pointless. With no transaction running
- * (a single auto-committed statement), it clears straight away.
+ * Makes the complaint aggregates stale only AFTER the transaction commits, by
+ * bumping the {@link DataVersion} in their keys. Doing it before the commit would
+ * let another request reload the old rows and cache them again; doing it on
+ * rollback would be pointless. With no transaction running (a single
+ * auto-committed statement), it happens straight away.
  *
- * Whole caches are cleared rather than single keys: one change in department D
- * affects the "all departments" entry, D's entry and every cluster radius, and
- * the caches hold only a handful of keys with a 30 s TTL.
+ * One bump covers everything: a change in department D affects the "all
+ * departments" entry, D's entry and every cluster radius. The old entries are
+ * not deleted; nobody reads them any more and they expire within the TTL.
  */
 @Component
 public class ComplaintCacheInvalidator {
@@ -25,6 +26,6 @@ public class ComplaintCacheInvalidator {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onComplaintsChanged(ComplaintsChangedEvent event) {
-        cache.clear(CacheNames.STATS, CacheNames.CLUSTERS);
+        cache.bumpVersion();
     }
 }

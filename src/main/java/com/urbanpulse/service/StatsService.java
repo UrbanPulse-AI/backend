@@ -35,7 +35,7 @@ public class StatsService {
 
     /** Cached for a short TTL per visibility scope (an official only ever gets their own department's entry). */
     public ComplaintStats compute() {
-        return cache.getOrLoad(CacheNames.STATS, scope.cacheKey(), () -> compute(Instant.now()));
+        return cache.getOrLoadVersioned(CacheNames.STATS, scope.cacheKey(), () -> compute(Instant.now()));
     }
 
     ComplaintStats compute(Instant now) {
