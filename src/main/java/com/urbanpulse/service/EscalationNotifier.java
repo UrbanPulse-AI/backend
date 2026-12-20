@@ -1,6 +1,7 @@
 package com.urbanpulse.service;
 
 import com.urbanpulse.model.Complaint;
+import com.urbanpulse.tracing.CorrelationId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -59,7 +60,13 @@ public class EscalationNotifier {
         body.put("text", "UrbanPulse: complaint #" + c.getId() + " (" + c.getCategory() + ") was escalated to "
                 + c.getEscalatedTo() + " because " + why + ".");
         try {
-            http.post().uri(webhookUrl).contentType(MediaType.APPLICATION_JSON).body(body).retrieve().toBodilessEntity();
+            var request = http.post().uri(webhookUrl).contentType(MediaType.APPLICATION_JSON);
+            String correlationId = CorrelationId.current();
+            if (correlationId != null) {
+                // The receiver can log the same id, so one escalation can be followed across both systems.
+                request = request.header(CorrelationId.HEADER, correlationId);
+            }
+            request.body(body).retrieve().toBodilessEntity();
         } catch (RuntimeException e) {
             log.warn("Escalation webhook failed for complaint #{}", c.getId(), e);
         }

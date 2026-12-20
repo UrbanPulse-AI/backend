@@ -1,8 +1,8 @@
 package com.urbanpulse.service;
 
 import com.urbanpulse.api.ComplaintRequest;
-import com.urbanpulse.classifier.CategoryClassifier;
-import com.urbanpulse.classifier.Prediction;
+import com.urbanpulse.classifier.CategoryResolver;
+import com.urbanpulse.classifier.DecidedBy;
 import com.urbanpulse.classifier.RoutingClassifier;
 import com.urbanpulse.model.Category;
 import com.urbanpulse.model.Complaint;
@@ -18,6 +18,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import com.urbanpulse.events.ComplaintOutbox;
 
 import java.time.Instant;
 import java.util.List;
@@ -34,31 +35,35 @@ public class ComplaintService {
 
     private final ComplaintRepository repository;
     private final RoutingClassifier classifier;
-    private final CategoryClassifier categoryClassifier;
+    private final CategoryResolver categoryResolver;
     private final SlaPolicy slaPolicy;
     private final ComplaintEventPublisher events;
     private final StatusHistoryRepository historyRepository;
     private final TransactionTemplate tx;
     private final AccessScope scope;
+    private final ComplaintOutbox outbox;
 
     public ComplaintService(ComplaintRepository repository, RoutingClassifier classifier,
-                            CategoryClassifier categoryClassifier, SlaPolicy slaPolicy,
+                            CategoryResolver categoryResolver, SlaPolicy slaPolicy,
                             ComplaintEventPublisher events, StatusHistoryRepository historyRepository,
-                            TransactionTemplate tx, AccessScope scope) {
+                            TransactionTemplate tx, AccessScope scope, ComplaintOutbox outbox) {
         this.repository = repository;
         this.classifier = classifier;
-        this.categoryClassifier = categoryClassifier;
+        this.categoryResolver = categoryResolver;
         this.slaPolicy = slaPolicy;
         this.events = events;
         this.historyRepository = historyRepository;
         this.tx = tx;
         this.scope = scope;
+        this.outbox = outbox;
     }
 
     /**
      * Create and persist a complaint from a client request.
      * If the citizen chose a category it is used as-is; otherwise the category is
-     * inferred from the description (rejected if the classifier isn't confident).
+     * inferred from the description: Naive Bayes, then the LLM fallback if configured
+     * (rejected with a 400 if neither is confident). This runs before the transaction
+     * starts, so a slow LLM call never holds a database connection.
      * Server sets status (RECEIVED), createdAt, department (via classifier),
      * and slaDeadline (via SlaPolicy, based on category).
      */
@@ -66,12 +71,13 @@ public class ComplaintService {
         Category category = request.getCategory();
         Double confidence = null;
         if (category == null) {
-            Prediction prediction = categoryClassifier.predict(request.getDescription());
-            if (!prediction.isConfident()) {
-                throw new CategoryNotInferredException(prediction);
+            CategoryResolver.Decision decision = categoryResolver.resolve(request.getDescription());
+            if (!decision.isDecided()) {
+                throw new CategoryNotInferredException(decision.prediction());
             }
-            category = prediction.category();
-            confidence = prediction.confidence();
+            category = decision.category();
+            // A probability exists only for Naive Bayes; an LLM answer has none.
+            confidence = decision.decidedBy() == DecidedBy.NAIVE_BAYES ? decision.prediction().confidence() : null;
         }
 
         Complaint complaint = new Complaint();
@@ -94,6 +100,7 @@ public class ComplaintService {
         Complaint saved = tx.execute(status -> {
             Complaint c = repository.save(complaint);
             historyRepository.save(new StatusHistoryEntry(c.getId(), null, Status.RECEIVED, now, actor));
+            outbox.record(ComplaintOutbox.CREATED, c);
             return c;
         });
         events.created(saved);
@@ -213,6 +220,7 @@ public class ComplaintService {
         Complaint saved = tx.execute(status -> {
             Complaint c = repository.save(complaint);
             historyRepository.save(new StatusHistoryEntry(c.getId(), previous, newStatus, now, actor));
+            outbox.record(ComplaintOutbox.STATUS_CHANGED, c);
             return c;
         });
         events.statusChanged(saved);

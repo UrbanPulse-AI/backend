@@ -1,6 +1,6 @@
 package com.urbanpulse.api;
 
-import com.urbanpulse.classifier.CategoryClassifier;
+import com.urbanpulse.classifier.CategoryResolver;
 import com.urbanpulse.classifier.Prediction;
 import com.urbanpulse.classifier.RoutingClassifier;
 import jakarta.validation.Valid;
@@ -17,18 +17,20 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/classify")
 public class ClassifyController {
 
-    private final CategoryClassifier categoryClassifier;
+    private final CategoryResolver resolver;
     private final RoutingClassifier routingClassifier;
 
-    public ClassifyController(CategoryClassifier categoryClassifier, RoutingClassifier routingClassifier) {
-        this.categoryClassifier = categoryClassifier;
+    public ClassifyController(CategoryResolver resolver, RoutingClassifier routingClassifier) {
+        this.resolver = resolver;
         this.routingClassifier = routingClassifier;
     }
 
+    /** Naive Bayes, then the LLM fallback when it is configured. Rate limited per client (see RateLimitInterceptor). */
     @PostMapping
     public ClassifyResponse classify(@Valid @RequestBody ClassifyRequest request) {
-        Prediction p = categoryClassifier.predict(request.getDescription());
-        return new ClassifyResponse(p.category(), p.confidence(), p.isConfident(),
-                routingClassifier.routeToDepartment(p.category()), p.scores());
+        CategoryResolver.Decision d = resolver.resolve(request.getDescription());
+        Prediction p = d.prediction();
+        return new ClassifyResponse(d.category(), p.confidence(), d.isDecided(),
+                routingClassifier.routeToDepartment(d.category()), p.scores(), d.decidedBy());
     }
 }

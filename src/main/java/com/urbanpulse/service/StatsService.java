@@ -1,6 +1,8 @@
 package com.urbanpulse.service;
 
 import com.urbanpulse.api.ComplaintStats;
+import com.urbanpulse.cache.CacheNames;
+import com.urbanpulse.cache.SafeCache;
 import com.urbanpulse.model.Category;
 import com.urbanpulse.model.Complaint;
 import com.urbanpulse.model.Status;
@@ -23,14 +25,17 @@ public class StatsService {
 
     private final ComplaintRepository repository;
     private final AccessScope scope;
+    private final SafeCache cache;
 
-    public StatsService(ComplaintRepository repository, AccessScope scope) {
+    public StatsService(ComplaintRepository repository, AccessScope scope, SafeCache cache) {
         this.repository = repository;
         this.scope = scope;
+        this.cache = cache;
     }
 
+    /** Cached for a short TTL per visibility scope (an official only ever gets their own department's entry). */
     public ComplaintStats compute() {
-        return compute(Instant.now());
+        return cache.getOrLoadVersioned(CacheNames.STATS, scope.cacheKey(), () -> compute(Instant.now()));
     }
 
     ComplaintStats compute(Instant now) {

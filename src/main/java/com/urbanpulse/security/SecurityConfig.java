@@ -1,6 +1,7 @@
 package com.urbanpulse.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.urbanpulse.tracing.CorrelationId;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -48,7 +49,8 @@ import java.util.Map;
  *
  * Known limits: users come from configuration (no self-registration); CSRF
  * protection is off because the API is stateless token/Basic auth (do not add
- * cookie sessions without turning it back on); there is no rate limiting.
+ * cookie sessions without turning it back on). Rate limiting of filing and
+ * classifying is in {@link com.urbanpulse.ratelimit.RateLimitInterceptor}.
  */
 @Configuration
 @EnableConfigurationProperties(UrbanPulseSecurityProperties.class)
@@ -120,6 +122,7 @@ public class SecurityConfig {
         body.put("error", status.getReasonPhrase());
         body.put("message", message);
         body.put("timestamp", Instant.now().toString());
+        body.put("correlationId", CorrelationId.current());
         res.setStatus(status.value());
         res.setContentType(MediaType.APPLICATION_JSON_VALUE);
         mapper.writeValue(res.getOutputStream(), body);

@@ -55,6 +55,20 @@ public class AccessScope {
         return Optional.empty();
     }
 
+    /**
+     * What the caller may see, as a cache key: {@code all}, {@code dept:<name>} or
+     * {@code none}. Anything cached from scope-filtered data must include this in
+     * its key, or one department's official could be served another's numbers.
+     * Citizens, auditors and callers with login off all see everything, so they
+     * share {@code all}.
+     */
+    public String cacheKey() {
+        if (!isRestricted()) {
+            return "all";
+        }
+        return department().map(d -> "dept:" + d).orElse("none");
+    }
+
     /** True when the caller may see this complaint. */
     public boolean allows(Complaint complaint) {
         if (!isRestricted()) {
