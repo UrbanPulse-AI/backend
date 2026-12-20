@@ -11,7 +11,7 @@ class TokenBucketTest {
     @Test
     void allowsABurstThenRefillsSteadily() {
         AtomicLong now = new AtomicLong(0);
-        RateLimiter limiter = new RateLimiter(now::get);
+        RateLimiter limiter = new LocalRateLimiter(now::get);
 
         for (int i = 0; i < 3; i++) {
             assertThat(limiter.tryAcquire("ip:1.2.3.4", 3)).isZero();

@@ -8,7 +8,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.web.client.RestTemplateBuilder;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -24,7 +24,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"spring.datasource.url=jdbc:h2:mem:ratelimit-test;DB_CLOSE_DELAY=-1;MODE=PostgreSQL",
                 "urbanpulse.rate-limit.classify-per-minute=2",
-                "urbanpulse.rate-limit.complaints-per-minute=2"})
+                "urbanpulse.rate-limit.complaints-per-minute=2",
+                "urbanpulse.rate-limit.writes-per-minute=2",
+                "urbanpulse.rate-limit.login-per-minute=2"})
 @ActiveProfiles({"test", "secure"})
 class RateLimitIntegrationTest {
 
@@ -36,13 +38,13 @@ class RateLimitIntegrationTest {
     private TestRestTemplate rest;
 
     /**
-     * A plain JDK client: the default test client (Apache HttpClient 5) silently waits
+     * A java.net.http client (no automatic retries, no auth challenge handling): the default test client (Apache HttpClient 5) silently waits
      * out Retry-After and retries a 429, which would hide the response under test.
      */
     @org.junit.jupiter.api.BeforeEach
     void client() {
         rest = new TestRestTemplate(new RestTemplateBuilder()
-                .requestFactory(SimpleClientHttpRequestFactory.class)
+                .requestFactory(JdkClientHttpRequestFactory.class)
                 .rootUri("http://localhost:" + port));
     }
 
@@ -83,5 +85,53 @@ class RateLimitIntegrationTest {
 
         // Reading is never limited.
         assertThat(rest.getForEntity("/api/public/complaints", String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void feedbackAndPhotoUploadsShareTheWriteLimit() {
+        // Unknown ticket: 404, but the attempt still counts (that is what stops guessing ticket ids).
+        Map<String, Object> feedback = Map.of("rating", 3, "resolved", true);
+        assertThat(post("/api/public/tickets/UP-NOPE0001/feedback", null, null, feedback).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(post("/api/public/tickets/UP-NOPE0002/feedback", null, null, feedback).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+
+        org.springframework.util.LinkedMultiValueMap<String, Object> form = new org.springframework.util.LinkedMultiValueMap<>();
+        form.add("file", new org.springframework.core.io.ByteArrayResource(new byte[]{1, 2, 3}) {
+            @Override
+            public String getFilename() {
+                return "photo.jpg";
+            }
+        });
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(org.springframework.http.MediaType.MULTIPART_FORM_DATA);
+        ResponseEntity<String> upload = rest.exchange("/api/public/tickets/UP-NOPE0003/images", HttpMethod.POST,
+                new HttpEntity<>(form, headers), String.class);
+        assertThat(upload.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    @Test
+    void loginIsLimitedPerAddressWhoeverTheUsernameIs() {
+        assertThat(post("/api/auth/login", null, null, Map.of("username", "pwd.official", "password", "wrong1"))
+                .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(post("/api/auth/login", null, null, Map.of("username", "auditor", "password", "wrong2"))
+                .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(post("/api/auth/login", null, null, Map.of("username", "citizen", "password", "citizen-demo"))
+                .getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    @Test
+    void aSpoofedForwardedForHeaderDoesNotGiveAFreshBucket() {
+        Map<String, String> body = Map.of("description", "Pothole on the main road");
+        for (int i = 1; i <= 2; i++) {
+            assertThat(postFrom("203.0.113." + i, body).getStatusCode()).isEqualTo(HttpStatus.OK);
+        }
+        assertThat(postFrom("203.0.113.3", body).getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    private ResponseEntity<String> postFrom(String forwardedFor, Object body) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-Forwarded-For", forwardedFor);
+        return rest.exchange("/api/classify", HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
     }
 }

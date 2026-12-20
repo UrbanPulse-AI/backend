@@ -17,13 +17,20 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 429 Too Many Requests for the endpoints that can trigger a paid LLM call:
- * {@code POST /api/classify}, {@code POST /api/complaints}, {@code POST /api/public/complaints}.
+ * 429 Too Many Requests on every POST that writes or can trigger a paid LLM call:
+ * <ul>
+ *   <li>classify: {@code /api/classify}</li>
+ *   <li>file: {@code /api/complaints}, {@code /api/public/complaints}</li>
+ *   <li>write: feedback and photo uploads</li>
+ *   <li>login: {@code /api/auth/login}, always per IP (the caller is not logged in yet)</li>
+ * </ul>
  *
- * The client is the logged-in user name, or the connection's IP address for
- * anonymous callers. X-Forwarded-For is not trusted here (anyone can send it);
- * behind a reverse proxy, set {@code server.forward-headers-strategy} so the
- * real client address is used.
+ * The client is the logged-in user name, or the IP address for anonymous callers.
+ * The address is the TCP connection's, so a spoofed X-Forwarded-For header does
+ * not give anyone a fresh bucket. Behind a reverse proxy, set
+ * {@code FORWARD_HEADERS_STRATEGY=native}: Tomcat then takes the client address
+ * from X-Forwarded-For, but only when the request comes from a trusted
+ * (private-network) proxy address.
  */
 public class RateLimitInterceptor implements HandlerInterceptor {
 
@@ -55,10 +62,16 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         } else if (path.equals("/api/complaints") || path.equals("/api/public/complaints")) {
             group = "file";
             perMinute = props.getComplaintsPerMinute();
+        } else if (path.endsWith("/feedback") || path.endsWith("/images")) {
+            group = "write";
+            perMinute = props.getWritesPerMinute();
+        } else if (path.equals("/api/auth/login")) {
+            group = "login";
+            perMinute = props.getLoginPerMinute();
         } else {
             return true;
         }
-        String user = scope.username();
+        String user = group.equals("login") ? null : scope.username();
         String client = user != null ? "user:" + user : "ip:" + request.getRemoteAddr();
         long retryAfter = limiter.tryAcquire(group + "|" + client, perMinute);
         if (retryAfter == 0) {
