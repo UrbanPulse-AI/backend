@@ -42,6 +42,15 @@ classifier would be on real citizens' complaints.
   GEMINI_API_KEY=... mvn -Pbenchmark test -Dtest=ClassifierEvaluationBenchmark
   ```
 
+Live API check (a few real calls, including a prompt-injection attempt):
+
+```bash
+GEMINI_API_KEY=... mvn -Pbenchmark test -Dtest=GeminiLiveCheckBenchmark
+```
+
+**Not run**: no `GEMINI_API_KEY` was available. Until it is run, the Gemini client
+is proven only against the local fake server used by the tests.
+
 Machine: Apple M5 Pro, macOS 26.5.1 (aarch64), 15 CPUs, 24 GB RAM,
 OpenJDK 17.0.21.1 (Homebrew), JVM max heap 6144 MB.
 

@@ -41,8 +41,13 @@ overdue and compliance metrics so delays are visible).
    +------------------+
             ^
    +------------------+   dashboard stats and duplicate clusters, 30 s TTL,
-   |  Redis (cache)   |   keyed by the caller's department scope; falls back
-   +------------------+   to the database if Redis is down             [built]
+   |  Redis (cache)   |   keyed by data version + department scope; shared
+   +------------------+   rate limits; falls back if Redis is down     [built]
+
+   complaint change --same DB transaction--> outbox_events table
+                                                  | OutboxRelay (optional)
+                                                  v
+                                   Kafka topic urbanpulse.complaint-events [built]
 ```
 
 Every request carries an `X-Correlation-ID` (sent by the client or generated),
@@ -52,7 +57,8 @@ which appears in every log line, the response header and error bodies.
 
 - Java 17, Spring Boot 3.3 (web, data-jpa, validation, websocket, security, OAuth2 resource server for JWT, cache)
 - PostgreSQL 16 + PostGIS 3.4 and Redis 7 (docker-compose), Flyway migrations
-- Caffeine (in-memory cache for tests/demo, rate-limit buckets); Google Gemini REST API
+- Apache Kafka 3.8 (optional, docker-compose profile `kafka`) via spring-kafka
+- Caffeine (in-memory cache and rate limits for tests/demo); Google Gemini REST API
   (optional LLM fallback, JDK HttpClient, no SDK)
 - Maven, JUnit 5; integration tests on in-memory H2, on real embedded PostgreSQL,
   and on the real PostGIS image via Testcontainers
@@ -187,19 +193,30 @@ Honest snapshot of where the backend is.
   line per request (method, path with ticket ids masked, status, duration)
 - Caching (Spring Cache; Redis, or in-memory for tests and demo): dashboard stats and
   duplicate clusters for 30 s, keyed by the caller's scope (all / one department) and,
-  for clusters, the radius. Cleared after a complaint change **commits**. If Redis is
-  down, a warning is logged and the database answers
+  for clusters, the radius. Keys also carry a data version that goes up after a
+  complaint change **commits** (INCR in Redis, shared by all instances), so a slow
+  request can never put pre-change numbers back. If Redis is down, a warning is logged
+  and the database answers
 - LLM fallback (optional, off without `GEMINI_API_KEY`): only when Naive Bayes is not
   confident, Gemini is asked for one category with JSON output checked strictly against
   the category list. E-mails and phone numbers are removed first; the complaint is sent
   as data, not instructions. 3 s budget, one retry on 429/5xx, a circuit breaker, and
   answers cached by text hash + model. `POST /api/classify` says who decided
   (`decidedBy`)
-- Rate limiting: per user (or per IP when anonymous) on `POST /api/classify`,
-  `POST /api/complaints` and `POST /api/public/complaints`; over the limit returns 429
-  with `Retry-After`
-- docker-compose Postgres/PostGIS and Redis, GitHub Actions CI, 169 automated tests
-  (3 of them need Docker, for the real PostGIS and Redis images, and are skipped without it)
+- Rate limiting: per user (or per IP when anonymous) on every write that can cost
+  money or be abused: classify, filing, feedback, photo uploads, and login (per IP).
+  Token buckets live in Redis (one atomic Lua script), so the limit holds across all
+  instances; if Redis is down, each instance limits on its own. Over the limit: 429 with
+  `Retry-After`. A spoofed `X-Forwarded-For` is ignored unless `FORWARD_HEADERS_STRATEGY=native`
+  (then trusted only from private-network proxies)
+- Event streaming (optional, `KAFKA_ENABLED=true`): create, status change, reopen and
+  escalation write an event to an outbox table in the same transaction; a relay sends it
+  to Kafka keyed by complaint id (per-complaint order), with `eventId` and
+  `X-Correlation-ID` headers. At-least-once; Kafka down loses nothing. No description,
+  ticket id, location or user name in the events
+- docker-compose Postgres/PostGIS, Redis and Kafka (optional), GitHub Actions CI,
+  182 automated tests (6 of them need Docker, for real PostGIS, Redis
+  and Kafka, and are skipped without it); benchmarks with `mvn -Pbenchmark test`
 
 **Known limitations (read before demoing)**
 - **Classifier accuracy is unproven.** It scores 36/36 on a small held-out set,
@@ -212,10 +229,8 @@ Honest snapshot of where the backend is.
   users and a `JWT_SECRET`) before exposing the backend. Users come from
   configuration; there is no self-registration or password reset.
 - Anyone holding a ticket id can give feedback on it, by design (it is the
-  citizen's receipt). Filing and classifying are rate limited per client, but the
-  limits are **in memory per instance** (N instances allow N times the limit), they
-  trust the connection's address (set `server.forward-headers-strategy` behind a
-  proxy), and there is no CAPTCHA. Reads, feedback and photo uploads are not limited. Photos are kept on the server's
+  citizen's receipt). Writes are rate limited, but there is no CAPTCHA, reads are
+  not limited, and while Redis is down the limits are per instance. Photos are kept on the server's
   disk (`UPLOADS_DIR`); a multi-server deployment needs shared/object storage.
 - The **ward boundaries and office details are sample data** (four rough zones
   over Patiala). Replace `guidance/guidance-data.json` with real municipal data.
@@ -225,11 +240,15 @@ Honest snapshot of where the backend is.
   a client only sees events from the instance it is connected to (escalation
   itself is safe across instances). A shared broker (RabbitMQ/Redis relay) would
   fix that.
-- The LLM fallback has **not been measured against the real Gemini API** (no key was
-  available); its accuracy and latency rows in docs/BENCHMARKS.md say "not measured".
-- Cache staleness: up to 30 s for a request that read old rows just before a change
-  committed and stored them after the cache was cleared.
-- Not built from the original report design: Kafka event streaming.
+- The LLM fallback has **not been run against the real Gemini API** (no key was
+  available): it is tested only against a local fake server, and its accuracy and
+  latency rows in docs/BENCHMARKS.md say "not measured". One command checks it:
+  `GEMINI_API_KEY=... mvn -Pbenchmark test -Dtest=GeminiLiveCheckBenchmark`.
+- A stats cache miss loads every visible complaint into Java (76 ms at 10,000 rows on
+  PostgreSQL, see docs/BENCHMARKS.md); the cache hides it, SQL `GROUP BY` would fix it.
+- Kafka: there is a producer (outbox + relay) but no consumer in this repo, and
+  per-complaint order across several relay instances is best effort (a failed send is
+  retried after its 30 s claim expires, possibly after a later event).
 
 ### Testing against real PostGIS
 

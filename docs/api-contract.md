@@ -116,12 +116,19 @@ input, `401` not logged in and `403` not allowed (both only when login is enable
 
 ### 429 Too Many Requests
 
-`POST /api/classify`, `POST /api/complaints` and `POST /api/public/complaints` are
-limited per client: the logged-in user, or the IP address when anonymous. Defaults:
-60 per minute for classify (`RATE_LIMIT_CLASSIFY_PER_MINUTE`) and 10 per minute for
-filing, both filing endpoints together (`RATE_LIMIT_COMPLAINTS_PER_MINUTE`). Short
-bursts up to the limit are allowed. Over it, the response has a `Retry-After` header
-(seconds) and the usual error body with `"status": 429`.
+Write endpoints are limited per client: the logged-in user, or the IP address when
+anonymous. One limit holds across all backend instances (kept in Redis).
+
+| Group    | Endpoints (all `POST`)                                                   | Default per minute | Setting |
+|----------|---------------------------------------------------------------------------|--------------------|---------|
+| classify | `/api/classify`                                                           | 60 | `RATE_LIMIT_CLASSIFY_PER_MINUTE` |
+| file     | `/api/complaints`, `/api/public/complaints` (shared)                      | 10 | `RATE_LIMIT_COMPLAINTS_PER_MINUTE` |
+| write    | `/api/public/tickets/{id}/feedback`, `/api/public/tickets/{id}/images`, `/api/complaints/{id}/images` (shared) | 20 | `RATE_LIMIT_WRITES_PER_MINUTE` |
+| login    | `/api/auth/login`, always per IP address                                  | 10 | `RATE_LIMIT_LOGIN_PER_MINUTE` |
+
+Short bursts up to the limit are allowed. Requests that fail (a 404 for an unknown
+ticket, a 401 for a wrong password) still count. Over the limit, the response has a
+`Retry-After` header (seconds) and the usual error body with `"status": 429`.
 
 Caveat: a bad *query-string or path value* (e.g. `?status=NOPE`, `/api/complaints/abc`)
 returns `400` in Spring Boot's default error format rather than the shape above —
@@ -321,7 +328,8 @@ first. **200 OK** — array of Complaint objects (possibly empty).
 ## GET /api/complaints/stats
 
 Aggregate numbers for the dashboard, scoped like the list (an official sees their own
-department). Cached for up to 30 s per scope and cleared whenever a complaint changes.
+department). Cached for up to 30 s per scope; any complaint change makes it stale as
+soon as the change commits.
 **200 OK**
 
 ```json
@@ -584,14 +592,37 @@ checked instead). Filings and status changes record the username in the history 
 
 Known limits: users are defined in configuration (no self-registration or password reset);
 citizens can read every complaint, by design, because the city map is public (but not other
-people's ticket ids). Filing complaints is rate limited per client (see "429 Too Many Requests"); reading, feedback and photo uploads are not.
+people's ticket ids). Writes are rate limited per client (see "429 Too Many Requests"); reads are not.
 
 Demo accounts in the `secure` profile: `citizen`, one official per department
 (`pwd.official`, `sanitation.official`, `water.official`, `electrical.official`,
 `planning.official`), `auditor`, and `commissioner` (read-only across all departments).
 
+## Kafka events (optional)
+
+With `KAFKA_ENABLED=true`, every complaint change is also published to the Kafka topic
+`urbanpulse.complaint-events` (`KAFKA_TOPIC`). Key: the complaint id. Headers: `eventId`,
+`eventType`, `X-Correlation-ID`. Value:
+
+```json
+{
+  "eventId": "6f0c0d8e-2a1b-4f7e-9a51-3c2d1e0f9b87",
+  "type": "ESCALATED",
+  "occurredAt": "2026-12-20T13:40:00Z",
+  "complaintId": 42,
+  "category": "POTHOLE",
+  "department": "Public Works Department",
+  "status": "ASSIGNED",
+  "escalationLevel": 1,
+  "slaDeadline": "2026-12-20T12:40:00Z"
+}
+```
+
+`type` is `CREATED`, `STATUS_CHANGED` or `ESCALATED` (a "not solved" reopen sends
+`STATUS_CHANGED` then `ESCALATED`). Delivery is at-least-once: drop duplicates by
+`eventId`. Events of one complaint share a partition and arrive in order.
+
 ## Not built
 
-- Event streaming (Kafka)
 - A shared message broker for the live feed across several backend instances
-- Rate limits shared across backend instances (each instance counts on its own)
+- A Kafka consumer (the backend only produces events)
